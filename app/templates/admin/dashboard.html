@@ -1,0 +1,221 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}Admin Dashboard — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/admin/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/admin/users" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-people me-2 text-info"></i> Manage Users
+</a>
+<a href="/admin/courses" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-book me-2 text-success"></i> Courses
+</a>
+<a href="/admin/subjects" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-journal-text me-2 text-warning"></i> Subjects
+</a>
+<a href="/admin/activity-logs" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-activity me-2 text-danger"></i> Activity Logs
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Admin Dashboard</h4>
+        <p class="text-muted small mb-0">Welcome back, {{ user.full_name }}!</p>
+    </div>
+    <span class="badge bg-danger px-3 py-2">Administrator</span>
+</div>
+
+<!-- Stats Cards -->
+<div class="row g-3 mb-4" id="statsRow">
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-primary text-white rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon"><i class="bi bi-people-fill fs-1"></i></div>
+                <div>
+                    <div class="fs-2 fw-bold" id="statStudents">—</div>
+                    <div class="small opacity-75">Total Students</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-success text-white rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon"><i class="bi bi-person-badge-fill fs-1"></i></div>
+                <div>
+                    <div class="fs-2 fw-bold" id="statTeachers">—</div>
+                    <div class="small opacity-75">Total Teachers</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-warning text-dark rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon"><i class="bi bi-file-earmark-text-fill fs-1"></i></div>
+                <div>
+                    <div class="fs-2 fw-bold" id="statExams">—</div>
+                    <div class="small opacity-50">Total Exams</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-info text-white rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon"><i class="bi bi-graph-up fs-1"></i></div>
+                <div>
+                    <div class="fs-2 fw-bold" id="statAvg">—%</div>
+                    <div class="small opacity-75">Avg. Score</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Second Row -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="bi bi-book-fill fs-2 text-primary"></i>
+                <div>
+                    <div class="fs-4 fw-bold" id="statCourses">—</div>
+                    <div class="text-muted small">Active Courses</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="bi bi-journal-fill fs-2 text-success"></i>
+                <div>
+                    <div class="fs-4 fw-bold" id="statSubjects">—</div>
+                    <div class="text-muted small">Active Subjects</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="bi bi-broadcast-pin fs-2 text-warning"></i>
+                <div>
+                    <div class="fs-4 fw-bold" id="statActiveExams">—</div>
+                    <div class="text-muted small">Active Exams</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="bi bi-check2-circle fs-2 text-info"></i>
+                <div>
+                    <div class="fs-4 fw-bold" id="statAttempts">—</div>
+                    <div class="text-muted small">Total Attempts</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts + Recent Activity -->
+<div class="row g-3">
+    <!-- Quick Actions -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white border-0 fw-semibold pt-3">
+                <i class="bi bi-lightning-fill text-warning me-2"></i>Quick Actions
+            </div>
+            <div class="card-body d-grid gap-2">
+                <a href="/admin/users" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-person-plus me-2"></i>Add New User
+                </a>
+                <a href="/admin/courses" class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-plus-circle me-2"></i>Add Course
+                </a>
+                <a href="/admin/subjects" class="btn btn-outline-warning btn-sm">
+                    <i class="bi bi-plus-circle me-2"></i>Add Subject
+                </a>
+                <a href="/admin/activity-logs" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-clock-history me-2"></i>View All Logs
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="col-md-8">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white border-0 fw-semibold pt-3">
+                <i class="bi bi-activity text-danger me-2"></i>Recent Activity
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Action</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="activityTable">
+                            <tr><td colspan="4" class="text-center text-muted py-3">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadDashboard() {
+    try {
+        const res = await apiFetch('/api/admin/dashboard/stats');
+        const data = await res.json();
+
+        document.getElementById('statStudents').textContent = data.total_students;
+        document.getElementById('statTeachers').textContent = data.total_teachers;
+        document.getElementById('statExams').textContent = data.total_exams;
+        document.getElementById('statAvg').textContent = data.average_score + '%';
+        document.getElementById('statCourses').textContent = data.total_courses;
+        document.getElementById('statSubjects').textContent = data.total_subjects;
+        document.getElementById('statActiveExams').textContent = data.active_exams;
+        document.getElementById('statAttempts').textContent = data.total_attempts;
+
+        const tbody = document.getElementById('activityTable');
+        if (data.recent_activity.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No recent activity</td></tr>';
+        } else {
+            tbody.innerHTML = data.recent_activity.map(log => `
+                <tr>
+                    <td><span class="badge bg-secondary">${log.action}</span></td>
+                    <td class="text-truncate" style="max-width:200px">${log.description || '—'}</td>
+                    <td><span class="badge bg-${log.status === 'success' ? 'success' : log.status === 'failure' ? 'danger' : 'warning'}">${log.status}</span></td>
+                    <td class="text-muted">${new Date(log.created_at).toLocaleString()}</td>
+                </tr>
+            `).join('');
+        }
+    } catch (err) {
+        console.error('Dashboard load error:', err);
+    }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

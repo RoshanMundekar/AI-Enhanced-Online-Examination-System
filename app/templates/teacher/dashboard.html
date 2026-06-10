@@ -1,0 +1,151 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}Teacher Dashboard — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/teacher/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/teacher/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/teacher/exams/create" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-plus-circle me-2 text-success"></i> Create Exam
+</a>
+<a href="/teacher/questions" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-question-circle me-2 text-info"></i> Question Bank
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Teacher Dashboard</h4>
+        <p class="text-muted small mb-0">Welcome, {{ user.full_name }}!</p>
+    </div>
+    <div class="d-flex gap-2">
+        <span class="badge bg-success px-3 py-2">Teacher</span>
+        <a href="/teacher/exams/create" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus me-1"></i>New Exam
+        </a>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-primary text-white rounded-3">
+            <div class="card-body">
+                <div class="fs-2 fw-bold" id="statMyExams">—</div>
+                <div class="small opacity-75"><i class="bi bi-file-earmark-text me-1"></i>My Exams</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-success text-white rounded-3">
+            <div class="card-body">
+                <div class="fs-2 fw-bold" id="statPublished">—</div>
+                <div class="small opacity-75"><i class="bi bi-broadcast me-1"></i>Published</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-info text-white rounded-3">
+            <div class="card-body">
+                <div class="fs-2 fw-bold" id="statQuestions">—</div>
+                <div class="small opacity-75"><i class="bi bi-question-circle me-1"></i>Questions</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="card border-0 shadow-sm stat-card bg-warning text-dark rounded-3">
+            <div class="card-body">
+                <div class="fs-2 fw-bold" id="statAIGen">—</div>
+                <div class="small opacity-50"><i class="bi bi-robot me-1"></i>AI Generated</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Exams + AI Generator -->
+<div class="row g-3">
+    <div class="col-md-8">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center pt-3">
+                <span class="fw-semibold"><i class="bi bi-clock-history me-2 text-primary"></i>Recent Exams</span>
+                <a href="/teacher/exams" class="btn btn-sm btn-outline-primary">View All</a>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0 small">
+                    <thead class="table-light">
+                        <tr><th>Title</th><th>Status</th><th>Start Date</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="recentExamsTable">
+                        <tr><td colspan="4" class="text-center text-muted py-3">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick AI Generate -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white border-0 fw-semibold pt-3">
+                <i class="bi bi-robot text-primary me-2"></i>AI Question Generator
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">Quickly generate questions using Groq AI (Llama 3.3 70B)</p>
+                <a href="/teacher/questions" class="btn btn-primary w-100 mb-2">
+                    <i class="bi bi-magic me-2"></i>Open Question Bank
+                </a>
+                <a href="/teacher/exams/create" class="btn btn-outline-success w-100">
+                    <i class="bi bi-plus me-2"></i>Create New Exam
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadTeacherDashboard() {
+    try {
+        const res = await apiFetch('/api/teacher/dashboard/stats');
+        const data = await res.json();
+        document.getElementById('statMyExams').textContent = data.total_exams;
+        document.getElementById('statPublished').textContent = data.published_exams;
+        document.getElementById('statQuestions').textContent = data.total_questions;
+        document.getElementById('statAIGen').textContent = data.ai_generated_questions;
+
+        const tbody = document.getElementById('recentExamsTable');
+        if (data.recent_exams.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No exams yet. Create your first exam!</td></tr>';
+        } else {
+            tbody.innerHTML = data.recent_exams.map(e => `
+                <tr>
+                    <td>${e.title}</td>
+                    <td><span class="badge bg-${statusColor(e.status)}">${e.status}</span></td>
+                    <td>${new Date(e.start).toLocaleDateString()}</td>
+                    <td>
+                        <a href="/teacher/exams/${e.id}/results" class="btn btn-xs btn-outline-info btn-sm">
+                            <i class="bi bi-bar-chart"></i>
+                        </a>
+                    </td>
+                </tr>
+            `).join('');
+        }
+    } catch(e) { console.error(e); }
+}
+
+function statusColor(s) {
+    return {draft:'secondary', published:'primary', active:'success', completed:'dark', cancelled:'danger'}[s] || 'secondary';
+}
+
+loadTeacherDashboard();
+</script>
+{% endblock %}

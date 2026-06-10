@@ -1,0 +1,771 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}Manage Exam — {{ exam.title }}{% endblock %}
+
+{% block sidebar_items %}
+<a href="/teacher/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/teacher/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/teacher/exams/create" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-plus-circle me-2 text-success"></i> Create Exam
+</a>
+<a href="/teacher/questions" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-question-circle me-2 text-info"></i> Question Bank
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+{% set sc = {'draft':'secondary','published':'primary','active':'success','completed':'dark','cancelled':'danger'} %}
+{% set is_draft = exam.status.value == 'draft' %}
+
+<!-- ── Header ── -->
+<div class="d-flex align-items-start justify-content-between mb-3">
+    <div>
+        <a href="/teacher/exams" class="btn btn-sm btn-outline-secondary mb-2">
+            <i class="bi bi-arrow-left me-1"></i>Back to Exams
+        </a>
+        <h4 class="fw-bold mb-1">{{ exam.title }}</h4>
+        <p class="text-muted small mb-0">
+            <i class="bi bi-journal-text me-1"></i>{{ exam.subject.name if exam.subject else '—' }}
+            &nbsp;&bull;&nbsp;
+            <i class="bi bi-calendar me-1"></i>{{ exam.start_datetime.strftime('%d %b %Y, %H:%M') }}
+            &nbsp;&bull;&nbsp;
+            <i class="bi bi-clock me-1"></i>{{ exam.duration_minutes }} min
+            &nbsp;&bull;&nbsp;
+            <i class="bi bi-star me-1"></i>{{ exam.total_marks }} marks
+        </p>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <span class="badge bg-{{ sc.get(exam.status.value, 'secondary') }} px-3 py-2 text-capitalize fs-6">
+            {{ exam.status.value }}
+        </span>
+        {% if is_draft %}
+        <button class="btn btn-success" onclick="publishExam()" id="publishBtn">
+            <i class="bi bi-broadcast me-1"></i>Publish Exam
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ── Progress Steps (draft only) ── -->
+{% if is_draft %}
+<div class="card border-0 rounded-3 mb-4" style="background:linear-gradient(135deg,#f8f9fa,#e9ecef)">
+    <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-2">
+                <div class="badge bg-success rounded-circle d-flex align-items-center justify-content-center" style="width:32px;height:32px;font-size:.9rem">1</div>
+                <div>
+                    <div class="small fw-bold text-success">Exam Created</div>
+                </div>
+            </div>
+            <i class="bi bi-arrow-right text-muted"></i>
+            <div class="d-flex align-items-center gap-2">
+                <div class="badge rounded-circle d-flex align-items-center justify-content-center" id="step2Badge"
+                     style="width:32px;height:32px;font-size:.9rem;background:#ffc107;color:#212529">2</div>
+                <div>
+                    <div class="small fw-bold" id="step2Label">Add Questions</div>
+                    <div class="small text-muted"><span id="qCount">{{ exam.total_questions }}</span> added so far</div>
+                </div>
+            </div>
+            <i class="bi bi-arrow-right text-muted"></i>
+            <div class="d-flex align-items-center gap-2">
+                <div class="badge bg-secondary rounded-circle d-flex align-items-center justify-content-center" id="step3Badge"
+                     style="width:32px;height:32px;font-size:.9rem">3</div>
+                <div>
+                    <div class="small fw-bold text-muted" id="step3Label">Publish</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ── Main Layout ── -->
+<div class="row g-4">
+
+    <!-- Left: Exam Questions Panel -->
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center pt-3 pb-2">
+                <span class="fw-semibold">
+                    <i class="bi bi-list-ol me-2 text-primary"></i>Questions in This Exam
+                    <span class="badge bg-primary ms-1" id="examQCount">{{ exam.total_questions }}</span>
+                </span>
+            </div>
+            <div class="card-body p-0" id="examQuestionsBody">
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary mb-2" style="width:2rem;height:2rem"></div>
+                    <p class="text-muted small mb-0">Loading questions…</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Add Questions Panel (draft only) -->
+    {% if is_draft %}
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white border-0 pt-3 pb-0">
+                <ul class="nav nav-tabs card-header-tabs" id="addTabs">
+                    <li class="nav-item">
+                        <button class="nav-link active fw-semibold small px-3" data-bs-toggle="tab" data-bs-target="#tabAI">
+                            <i class="bi bi-robot me-1 text-primary"></i>AI Generate
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link fw-semibold small px-3" data-bs-toggle="tab" data-bs-target="#tabManual">
+                            <i class="bi bi-pencil-square me-1 text-secondary"></i>Manual
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link fw-semibold small px-3" data-bs-toggle="tab" data-bs-target="#tabBank" id="bankTabBtn">
+                            <i class="bi bi-database me-1 text-success"></i>From Bank
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="tab-content card-body p-3">
+
+                <!-- ── Tab 1: AI Generate ── -->
+                <div class="tab-pane fade show active" id="tabAI">
+                    <p class="text-muted small mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Generates questions using <strong>Groq + Llama 3.3</strong> and adds them directly to this exam.
+                    </p>
+                    <div id="aiAlert" class="alert d-none mb-3"></div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold small mb-1">Subject *</label>
+                        <select class="form-select form-select-sm" id="ai_subject">
+                            <option value="">— Select subject —</option>
+                            {% for subject in subjects %}
+                            <option value="{{ subject.id }}" {{ 'selected' if subject.id == exam.subject_id }}>
+                                {{ subject.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold small mb-1">Topic *</label>
+                        <input type="text" class="form-control form-control-sm" id="ai_topic"
+                               placeholder="e.g. Sorting Algorithms, Binary Trees…">
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-4">
+                            <label class="form-label fw-semibold small mb-1">Type</label>
+                            <select class="form-select form-select-sm" id="ai_type">
+                                <option value="mcq">MCQ</option>
+                                <option value="subjective">Subjective</option>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label fw-semibold small mb-1">Difficulty</label>
+                            <select class="form-select form-select-sm" id="ai_difficulty">
+                                <option value="easy">Easy</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label fw-semibold small mb-1">Count</label>
+                            <input type="number" class="form-control form-control-sm" id="ai_count"
+                                   value="5" min="1" max="20">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small mb-1">Marks / Question</label>
+                        <input type="number" class="form-control form-control-sm" id="ai_marks"
+                               value="1" min="0.5" max="20" step="0.5">
+                    </div>
+                    <button class="btn btn-primary w-100" id="aiBtn" onclick="generateAI()">
+                        <i class="bi bi-magic me-2"></i>Generate & Add to Exam
+                    </button>
+                </div>
+
+                <!-- ── Tab 2: Manual Create ── -->
+                <div class="tab-pane fade" id="tabManual">
+                    <p class="text-muted small mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Create a question and it will be <strong>added directly to this exam</strong>.
+                    </p>
+                    <div id="manualAlert" class="alert d-none mb-3"></div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-7">
+                            <label class="form-label fw-semibold small mb-1">Subject *</label>
+                            <select class="form-select form-select-sm" id="m_subject">
+                                <option value="">— Select —</option>
+                                {% for subject in subjects %}
+                                <option value="{{ subject.id }}" {{ 'selected' if subject.id == exam.subject_id }}>
+                                    {{ subject.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label fw-semibold small mb-1">Type *</label>
+                            <select class="form-select form-select-sm" id="m_type" onchange="toggleMCQFields()">
+                                <option value="mcq">MCQ</option>
+                                <option value="subjective">Subjective</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small mb-1">Difficulty</label>
+                            <select class="form-select form-select-sm" id="m_difficulty">
+                                <option value="easy">Easy</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label fw-semibold small mb-1">Marks</label>
+                            <input type="number" class="form-control form-control-sm" id="m_marks"
+                                   value="1" min="0.5" max="20" step="0.5">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label fw-semibold small mb-1">Topic</label>
+                            <input type="text" class="form-control form-control-sm" id="m_topic" placeholder="Topic">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold small mb-1">Question Text *</label>
+                        <textarea class="form-control form-control-sm" id="m_question" rows="3"
+                                  placeholder="Enter your question here…"></textarea>
+                    </div>
+                    <div id="mcqFields">
+                        <div class="row g-1 mb-2">
+                            <div class="col-6">
+                                <input type="text" class="form-control form-control-sm" id="m_optA" placeholder="Option A *">
+                            </div>
+                            <div class="col-6">
+                                <input type="text" class="form-control form-control-sm" id="m_optB" placeholder="Option B *">
+                            </div>
+                            <div class="col-6">
+                                <input type="text" class="form-control form-control-sm" id="m_optC" placeholder="Option C *">
+                            </div>
+                            <div class="col-6">
+                                <input type="text" class="form-control form-control-sm" id="m_optD" placeholder="Option D *">
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small mb-1">Correct Answer *</label>
+                            <select class="form-select form-select-sm" id="m_correct">
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="subjectiveFields" class="d-none">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small mb-1">Model Answer *</label>
+                            <textarea class="form-control form-control-sm" id="m_modelAnswer" rows="3"
+                                      placeholder="Ideal answer for evaluation…"></textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small mb-1">Keywords (comma-separated)</label>
+                            <input type="text" class="form-control form-control-sm" id="m_keywords"
+                                   placeholder="keyword1, keyword2, keyword3">
+                        </div>
+                    </div>
+                    <button class="btn btn-secondary w-100" id="saveManualBtn" onclick="saveManualQuestion()">
+                        <i class="bi bi-plus-circle me-2"></i>Create & Add to Exam
+                    </button>
+                </div>
+
+                <!-- ── Tab 3: From Bank ── -->
+                <div class="tab-pane fade" id="tabBank">
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <select class="form-select form-select-sm" id="pickSubject" onchange="loadBankQuestions()">
+                                <option value="">All Subjects</option>
+                                {% for subject in subjects %}
+                                <option value="{{ subject.id }}">{{ subject.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <select class="form-select form-select-sm" id="pickType" onchange="loadBankQuestions()">
+                                <option value="">All Types</option>
+                                <option value="mcq">MCQ</option>
+                                <option value="subjective">Subjective</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="bankQuestionsBody">
+                        <div class="text-center py-3">
+                            <div class="spinner-border spinner-border-sm text-primary"></div>
+                        </div>
+                    </div>
+                    <div class="mt-3 d-none" id="addSelectedRow">
+                        <button class="btn btn-success w-100" onclick="addSelected()">
+                            <i class="bi bi-plus-lg me-1"></i>
+                            Add Selected (<span id="selectedCount">0</span>) to Exam
+                        </button>
+                    </div>
+                </div>
+
+            </div><!-- /tab-content -->
+        </div>
+    </div>
+    {% endif %}
+
+</div><!-- /row -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXAM_ID         = {{ exam.id }};
+const EXAM_SUBJECT_ID = {{ exam.subject_id }};
+const IS_DRAFT        = {{ 'true' if is_draft else 'false' }};
+let examQIds    = new Set();
+let selectedIds = new Set();
+
+// ── HTML safety helper ────────────────────────────────────────────────────────
+function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Step indicator ────────────────────────────────────────────────────────────
+function updateSteps(count) {
+    const s2    = document.getElementById('step2Badge');
+    const s2lbl = document.getElementById('step2Label');
+    const s3    = document.getElementById('step3Badge');
+    const s3lbl = document.getElementById('step3Label');
+    const qc    = document.getElementById('qCount');
+    if (qc) qc.textContent = count;
+    if (!s2) return;
+    if (count > 0) {
+        s2.style.background = '#198754'; s2.style.color = '#fff';
+        if (s2lbl) { s2lbl.textContent = 'Questions Added'; s2lbl.className = 'small fw-bold text-success'; }
+        if (s3) { s3.className = 'badge rounded-circle d-flex align-items-center justify-content-center';
+                  s3.style.width='32px'; s3.style.height='32px'; s3.style.fontSize='.9rem';
+                  s3.style.background = '#ffc107'; s3.style.color = '#212529'; }
+        if (s3lbl) { s3lbl.textContent = 'Ready to Publish!'; s3lbl.className = 'small fw-bold text-warning'; }
+    } else {
+        s2.style.background = '#ffc107'; s2.style.color = '#212529';
+        if (s2lbl) { s2lbl.textContent = 'Add Questions'; s2lbl.className = 'small fw-bold'; }
+        if (s3) { s3.className = 'badge bg-secondary rounded-circle d-flex align-items-center justify-content-center';
+                  s3.style.width='32px'; s3.style.height='32px'; s3.style.fontSize='.9rem';
+                  s3.style.background=''; s3.style.color=''; }
+        if (s3lbl) { s3lbl.textContent = 'Publish'; s3lbl.className = 'small fw-bold text-muted'; }
+    }
+}
+
+// ── Load exam questions panel ─────────────────────────────────────────────────
+async function loadExamQuestions() {
+    const body = document.getElementById('examQuestionsBody');
+    try {
+        const res = await apiFetch('/api/teacher/exams/' + EXAM_ID + '/questions');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'HTTP ' + res.status);
+        }
+        const questions = await res.json();
+        examQIds = new Set(questions.map(function(q){ return q.question_id; }));
+
+        const count = questions.length;
+        document.getElementById('examQCount').textContent = count;
+        updateSteps(count);
+
+        if (count === 0) {
+            body.innerHTML = [
+                '<div class="text-center py-5 px-3">',
+                '  <div class="mb-3"><i class="bi bi-inbox text-muted" style="font-size:3.5rem"></i></div>',
+                '  <h6 class="text-muted fw-semibold">No Questions Yet</h6>',
+                IS_DRAFT ? [
+                    '  <p class="text-muted small mb-4">',
+                    '    Use the panel on the right to add questions.<br>',
+                    '    Try <strong>AI Generate</strong> for quick question creation!',
+                    '  </p>',
+                    '  <div class="d-flex gap-2 justify-content-center flex-wrap">',
+                    '    <button class="btn btn-primary btn-sm" onclick="switchTab(\'tabAI\')">',
+                    '      <i class="bi bi-robot me-1"></i>Generate with AI',
+                    '    </button>',
+                    '    <button class="btn btn-outline-secondary btn-sm" onclick="switchTab(\'tabManual\')">',
+                    '      <i class="bi bi-pencil-square me-1"></i>Create Manually',
+                    '    </button>',
+                    '    <button class="btn btn-outline-success btn-sm" onclick="switchTab(\'tabBank\')">',
+                    '      <i class="bi bi-database me-1"></i>Pick from Bank',
+                    '    </button>',
+                    '  </div>',
+                ].join('') : '',
+                '</div>'
+            ].join('');
+            return;
+        }
+
+        var removeCol = IS_DRAFT ? '<th style="width:36px"></th>' : '';
+        var rows = questions.map(function(q, i) {
+            var typeBg  = q.question_type === 'mcq' ? 'primary' : 'info';
+            var diffBg  = q.difficulty === 'easy' ? 'success' : (q.difficulty === 'hard' ? 'danger' : 'warning');
+            var rmBtn   = IS_DRAFT
+                ? '<td><button class="btn btn-outline-danger btn-sm py-0 px-1" style="font-size:.7rem" '
+                  + 'onclick="removeQuestion(' + q.eq_id + ',' + q.question_id + ')" title="Remove">'
+                  + '<i class="bi bi-x-lg"></i></button></td>'
+                : '';
+            return '<tr id="eq-' + q.question_id + '">'
+                + '<td class="text-muted">' + (i + 1) + '</td>'
+                + '<td style="max-width:220px" class="text-truncate" title="' + esc(q.question_text) + '">'
+                + esc(q.question_text) + '</td>'
+                + '<td><span class="badge bg-' + typeBg + '" style="font-size:.65rem">'
+                + esc(q.question_type).toUpperCase() + '</span></td>'
+                + '<td><span class="badge bg-' + diffBg + ' text-capitalize" style="font-size:.65rem">'
+                + esc(q.difficulty) + '</span></td>'
+                + '<td>' + q.marks + '</td>'
+                + rmBtn
+                + '</tr>';
+        }).join('');
+
+        var total = questions.reduce(function(s, q){ return s + q.marks; }, 0);
+        body.innerHTML = '<div class="table-responsive">'
+            + '<table class="table table-hover mb-0 small">'
+            + '<thead class="table-light"><tr>'
+            + '<th>#</th><th>Question</th><th>Type</th><th>Diff.</th><th>Marks</th>' + removeCol
+            + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+            + '<div class="px-3 py-2 border-top text-muted small d-flex justify-content-between">'
+            + '<span><strong>' + count + '</strong> question' + (count !== 1 ? 's' : '') + '</span>'
+            + '<span>Total marks: <strong>' + total.toFixed(1) + '</strong></span>'
+            + '</div>';
+    } catch(e) {
+        body.innerHTML = '<div class="p-4 text-center">'
+            + '<i class="bi bi-exclamation-triangle text-danger fs-3 d-block mb-2"></i>'
+            + '<p class="text-danger small mb-2">' + esc(e.message) + '</p>'
+            + '<button class="btn btn-sm btn-outline-primary" onclick="loadExamQuestions()">'
+            + '<i class="bi bi-arrow-clockwise me-1"></i>Retry</button></div>';
+    }
+}
+
+// ── Load bank questions panel ─────────────────────────────────────────────────
+async function loadBankQuestions() {
+    if (!IS_DRAFT) return;
+    selectedIds.clear();
+    updateAddBtn();
+    var body = document.getElementById('bankQuestionsBody');
+    if (!body) return;
+    body.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>';
+
+    var subjectId = document.getElementById('pickSubject').value;
+    var qtype     = document.getElementById('pickType').value;
+    var url = '/api/teacher/questions?';
+    if (subjectId) url += 'subject_id=' + subjectId + '&';
+    if (qtype)     url += 'question_type=' + qtype + '&';
+
+    try {
+        var res = await apiFetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var questions = await res.json();
+        var available = questions.filter(function(q){ return !examQIds.has(q.id); });
+
+        if (questions.length === 0) {
+            body.innerHTML = '<div class="text-center py-4 text-muted small">'
+                + '<i class="bi bi-journal-x fs-2 d-block mb-2"></i>'
+                + 'No questions in bank yet.<br>'
+                + 'Use <strong>AI Generate</strong> or <strong>Manual</strong> tab above.</div>';
+            return;
+        }
+        if (available.length === 0) {
+            body.innerHTML = '<div class="text-center py-3 text-success small">'
+                + '<i class="bi bi-check-circle fs-4 d-block mb-1"></i>'
+                + 'All bank questions are already in this exam!</div>';
+            return;
+        }
+
+        var rows = available.map(function(q) {
+            return '<tr>'
+                + '<td><input type="checkbox" class="qchk form-check-input" value="' + q.id
+                + '" onchange="toggleSelect(' + q.id + ', this.checked)"></td>'
+                + '<td style="max-width:160px" class="text-truncate" title="' + esc(q.question_text) + '">'
+                + esc(q.question_text) + '</td>'
+                + '<td><span class="badge bg-' + (q.question_type === 'mcq' ? 'primary' : 'info')
+                + '" style="font-size:.6rem">' + esc(q.question_type).toUpperCase() + '</span></td>'
+                + '<td>' + q.marks + '</td></tr>';
+        }).join('');
+
+        body.innerHTML = '<div style="max-height:360px;overflow-y:auto">'
+            + '<table class="table table-sm table-hover mb-0 small">'
+            + '<thead class="table-light sticky-top"><tr>'
+            + '<th style="width:28px"><input type="checkbox" class="form-check-input" onchange="toggleAll(this)"></th>'
+            + '<th>Question</th><th>Type</th><th>Marks</th></tr></thead>'
+            + '<tbody>' + rows + '</tbody></table></div>';
+    } catch(e) {
+        body.innerHTML = '<p class="text-danger small text-center py-2">' + esc(e.message) + '</p>';
+    }
+}
+
+function toggleAll(master) {
+    document.querySelectorAll('.qchk').forEach(function(chk){
+        chk.checked = master.checked;
+        toggleSelect(parseInt(chk.value), master.checked);
+    });
+}
+
+function toggleSelect(id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    updateAddBtn();
+}
+
+function updateAddBtn() {
+    var row = document.getElementById('addSelectedRow');
+    var cnt = document.getElementById('selectedCount');
+    if (!row || !cnt) return;
+    cnt.textContent = selectedIds.size;
+    row.classList.toggle('d-none', selectedIds.size === 0);
+}
+
+// ── Tab switch helper (for CTA buttons in empty state) ───────────────────────
+function switchTab(tabId) {
+    var tabEl = document.querySelector('[data-bs-target="#' + tabId + '"]');
+    if (tabEl) tabEl.click();
+    if (tabId === 'tabBank') loadBankQuestions();
+}
+
+// ── Safe modal close ──────────────────────────────────────────────────────────
+function safeHideModal(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    try { bootstrap.Modal.getOrCreateInstance(el).hide(); } catch(_) {
+        el.classList.remove('show'); el.style.display = 'none';
+        document.body.classList.remove('modal-open');
+        document.querySelectorAll('.modal-backdrop').forEach(function(b){ b.remove(); });
+    }
+}
+
+// ── POST questions to exam ────────────────────────────────────────────────────
+function postToExam(ids) {
+    return apiFetch('/api/teacher/exams/' + EXAM_ID + '/questions', {
+        method: 'POST',
+        body: JSON.stringify({ question_ids: ids }),
+    });
+}
+
+// ── Add Selected (from bank) ──────────────────────────────────────────────────
+async function addSelected() {
+    if (selectedIds.size === 0) return;
+    try {
+        var res  = await postToExam([...selectedIds]);
+        var data = await res.json();
+        if (res.ok) {
+            showToast(data.added + ' question' + (data.added !== 1 ? 's' : '') + ' added!', 'success');
+            selectedIds.clear();
+            await loadExamQuestions();
+            loadBankQuestions();
+        } else {
+            showToast(data.detail || 'Failed to add questions.', 'danger');
+        }
+    } catch(e) { showToast('Network error', 'danger'); }
+}
+
+// ── Remove question ───────────────────────────────────────────────────────────
+async function removeQuestion(eqId, qId) {
+    if (!confirm('Remove this question from the exam?')) return;
+    try {
+        var res = await apiFetch('/api/teacher/exams/' + EXAM_ID + '/questions/' + eqId, { method: 'DELETE' });
+        if (res.ok || res.status === 204) {
+            showToast('Question removed.', 'warning');
+            await loadExamQuestions();
+            loadBankQuestions();
+        } else {
+            var d = await res.json().catch(function(){ return {}; });
+            showToast(d.detail || 'Could not remove.', 'danger');
+        }
+    } catch(e) { showToast('Network error', 'danger'); }
+}
+
+// ── Publish ───────────────────────────────────────────────────────────────────
+async function publishExam() {
+    if (examQIds.size === 0) {
+        showToast('Add at least one question before publishing.', 'warning');
+        return;
+    }
+    if (!confirm('Publish this exam with ' + examQIds.size + ' question(s)?\nStudents will be able to see and attempt it.')) return;
+
+    var btn = document.getElementById('publishBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Publishing…';
+    try {
+        var res  = await apiFetch('/api/teacher/exams/' + EXAM_ID + '/publish', { method: 'POST' });
+        var data = await res.json();
+        if (res.ok) {
+            showToast('Exam published successfully!', 'success');
+            setTimeout(function(){ window.location.href = '/teacher/exams'; }, 1500);
+        } else {
+            showToast(data.detail || 'Could not publish.', 'danger');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-broadcast me-1"></i>Publish Exam';
+        }
+    } catch(e) {
+        showToast('Network error', 'danger');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-broadcast me-1"></i>Publish Exam';
+    }
+}
+
+// ── MCQ / Subjective field toggle ─────────────────────────────────────────────
+function toggleMCQFields() {
+    var isMCQ = document.getElementById('m_type').value === 'mcq';
+    document.getElementById('mcqFields').classList.toggle('d-none', !isMCQ);
+    document.getElementById('subjectiveFields').classList.toggle('d-none', isMCQ);
+}
+
+// ── Manual question create ────────────────────────────────────────────────────
+async function saveManualQuestion() {
+    var alertEl = document.getElementById('manualAlert');
+    alertEl.className = 'alert d-none';
+
+    var subjectVal  = document.getElementById('m_subject').value;
+    var questionVal = document.getElementById('m_question').value.trim();
+    if (!subjectVal)  { alertEl.className='alert alert-warning'; alertEl.textContent='Please select a subject.'; return; }
+    if (!questionVal) { alertEl.className='alert alert-warning'; alertEl.textContent='Please enter the question text.'; return; }
+
+    var type = document.getElementById('m_type').value;
+    var payload = {
+        subject_id:    parseInt(subjectVal),
+        question_text: questionVal,
+        question_type: type,
+        difficulty:    document.getElementById('m_difficulty').value,
+        marks:         parseFloat(document.getElementById('m_marks').value),
+        topic:         document.getElementById('m_topic').value.trim() || null,
+    };
+    if (type === 'mcq') {
+        payload.option_a       = document.getElementById('m_optA').value;
+        payload.option_b       = document.getElementById('m_optB').value;
+        payload.option_c       = document.getElementById('m_optC').value;
+        payload.option_d       = document.getElementById('m_optD').value;
+        payload.correct_option = document.getElementById('m_correct').value;
+        if (!payload.option_a || !payload.option_b || !payload.option_c || !payload.option_d) {
+            alertEl.className='alert alert-warning'; alertEl.textContent='Please fill all 4 options.'; return;
+        }
+    } else {
+        payload.model_answer = document.getElementById('m_modelAnswer').value;
+        payload.keywords     = document.getElementById('m_keywords').value.trim() || null;
+        if (!payload.model_answer) {
+            alertEl.className='alert alert-warning'; alertEl.textContent='Please provide a model answer.'; return;
+        }
+    }
+
+    var btn = document.getElementById('saveManualBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creating…';
+
+    try {
+        var res  = await apiFetch('/api/teacher/questions', { method: 'POST', body: JSON.stringify(payload) });
+        var data = await res.json();
+        if (res.ok) {
+            var addRes  = await postToExam([data.id]);
+            var addData = await addRes.json().catch(function(){ return {}; });
+
+            await loadExamQuestions();
+            loadBankQuestions();
+
+            if (addRes.ok) {
+                showToast('Question created & added to exam!', 'success');
+                // Reset the form
+                document.getElementById('m_question').value = '';
+                document.getElementById('m_optA').value = '';
+                document.getElementById('m_optB').value = '';
+                document.getElementById('m_optC').value = '';
+                document.getElementById('m_optD').value = '';
+                document.getElementById('m_modelAnswer').value = '';
+                document.getElementById('m_keywords').value = '';
+                alertEl.className = 'alert d-none';
+            } else {
+                showToast('Question saved to bank. Could not add to exam: ' + (addData.detail || 'unknown'), 'warning');
+            }
+        } else {
+            alertEl.className = 'alert alert-danger';
+            alertEl.textContent = Array.isArray(data.detail)
+                ? data.detail.map(function(e){ return e.msg; }).join(' ')
+                : (data.detail || 'Error saving question.');
+        }
+    } catch(e) {
+        alertEl.className = 'alert alert-danger';
+        alertEl.textContent = 'Network error. Please try again.';
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Create & Add to Exam';
+    }
+}
+
+// ── AI question generator ─────────────────────────────────────────────────────
+async function generateAI() {
+    var alertEl   = document.getElementById('aiAlert');
+    alertEl.className = 'alert d-none';
+
+    var subjectVal = document.getElementById('ai_subject').value;
+    var topicVal   = document.getElementById('ai_topic').value.trim();
+    if (!subjectVal) { alertEl.className='alert alert-warning'; alertEl.textContent='Please select a subject.'; return; }
+    if (!topicVal)   { alertEl.className='alert alert-warning'; alertEl.textContent='Please enter a topic.'; return; }
+
+    var btn = document.getElementById('aiBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating…';
+
+    var payload = {
+        subject_id:         parseInt(subjectVal),
+        topic:              topicVal,
+        question_type:      document.getElementById('ai_type').value,
+        difficulty:         document.getElementById('ai_difficulty').value,
+        count:              parseInt(document.getElementById('ai_count').value),
+        marks_per_question: parseFloat(document.getElementById('ai_marks').value),
+    };
+
+    try {
+        var res  = await apiFetch('/api/teacher/ai/generate-questions', { method: 'POST', body: JSON.stringify(payload) });
+        var data = await res.json();
+
+        if (res.ok && data.generated > 0) {
+            var ids     = data.questions.map(function(q){ return q.id; });
+            var addRes  = await postToExam(ids);
+            var addData = await addRes.json().catch(function(){ return {}; });
+
+            // Always reload panels before showing feedback
+            await loadExamQuestions();
+            loadBankQuestions();
+
+            if (addRes.ok) {
+                showToast(data.generated + ' AI questions generated & added to exam!', 'success');
+                document.getElementById('ai_topic').value = '';
+            } else {
+                showToast(data.generated + ' questions generated but could not add: '
+                    + (addData.detail || 'check exam status'), 'warning');
+            }
+        } else {
+            alertEl.className = 'alert alert-danger';
+            alertEl.innerHTML = '<strong>Generation failed.</strong> '
+                + esc(data.detail || (data.generated === 0
+                    ? 'AI returned 0 questions — try a different topic.'
+                    : 'Unknown error.'));
+        }
+    } catch(e) {
+        alertEl.className = 'alert alert-danger';
+        alertEl.innerHTML = '<strong>Error:</strong> ' + esc(e.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-magic me-2"></i>Generate & Add to Exam';
+    }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+// Script runs at page-bottom — DOM is fully ready, no DOMContentLoaded needed.
+(async function() {
+    // Pre-select exam subject in bank filter
+    var picker = document.getElementById('pickSubject');
+    if (picker && EXAM_SUBJECT_ID) picker.value = EXAM_SUBJECT_ID;
+
+    // Load exam questions first so examQIds is populated before the bank renders
+    await loadExamQuestions();
+    if (IS_DRAFT) loadBankQuestions();
+})();
+</script>
+{% endblock %}

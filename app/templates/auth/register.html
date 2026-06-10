@@ -1,0 +1,134 @@
+{% extends "shared/base.html" %}
+
+{% block title %}Register — AI Exam Portal{% endblock %}
+{% block body_class %}auth-bg{% endblock %}
+
+{% block body %}
+<div class="min-vh-100 d-flex align-items-center justify-content-center auth-wrapper py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-5">
+                <div class="text-center mb-4">
+                    <div class="auth-logo-circle mx-auto mb-3">
+                        <i class="bi bi-mortarboard-fill display-4 text-white"></i>
+                    </div>
+                    <h3 class="fw-bold">Create Account</h3>
+                    <p class="text-muted small">Join the AI Exam Portal</p>
+                </div>
+
+                <div class="card shadow-lg border-0 rounded-4">
+                    <div class="card-body p-4">
+                        <div id="registerAlert" class="alert d-none" role="alert"></div>
+
+                        <form id="registerForm" novalidate>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Full Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="full_name" placeholder="John Doe" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Email Address <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" id="email" placeholder="john@example.com" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Role <span class="text-danger">*</span></label>
+                                <select class="form-select" id="role" required>
+                                    <option value="student">Student</option>
+                                    <option value="teacher">Teacher</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Phone Number</label>
+                                <input type="tel" class="form-control" id="phone" placeholder="+91 XXXXXXXXXX">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Password <span class="text-danger">*</span></label>
+                                <input type="password" class="form-control" id="password"
+                                       placeholder="Min. 8 chars, uppercase, number, special char" required>
+                                <div class="form-text small">
+                                    <i class="bi bi-shield-check text-success"></i>
+                                    Must have 8+ chars, uppercase, number & special character
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label fw-semibold small">Confirm Password <span class="text-danger">*</span></label>
+                                <input type="password" class="form-control" id="confirm_password" placeholder="Repeat password" required>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" id="regBtn">
+                                <span id="regBtnText">Create Account</span>
+                                <span id="regSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                            </button>
+                        </form>
+
+                        <hr class="my-3">
+                        <p class="text-center text-muted small mb-0">
+                            Already have an account?
+                            <a href="/login" class="text-primary fw-semibold text-decoration-none">Sign in</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.getElementById('registerForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const btn = document.getElementById('regBtn');
+        const spinner = document.getElementById('regSpinner');
+        const btnText = document.getElementById('regBtnText');
+        const alert = document.getElementById('registerAlert');
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        btnText.textContent = 'Creating...';
+        alert.className = 'alert d-none';
+
+        const payload = {
+            full_name: document.getElementById('full_name').value.trim(),
+            email: document.getElementById('email').value.trim(),
+            role: document.getElementById('role').value,
+            phone: document.getElementById('phone').value.trim() || null,
+            password: document.getElementById('password').value,
+            confirm_password: document.getElementById('confirm_password').value,
+        };
+
+        try {
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert.className = 'alert alert-success';
+                alert.innerHTML = '<i class="bi bi-check-circle me-2"></i>Account created! Redirecting to login...';
+                setTimeout(() => window.location.href = '/login', 2000);
+            } else {
+                let msg = data.detail || 'Registration failed.';
+                if (Array.isArray(data.detail)) {
+                    msg = data.detail.map(e => e.msg).join('<br>');
+                }
+                alert.className = 'alert alert-danger';
+                alert.innerHTML = '<i class="bi bi-exclamation-triangle me-2"></i>' + msg;
+            }
+        } catch (err) {
+            alert.className = 'alert alert-danger';
+            alert.textContent = 'Network error. Please try again.';
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            btnText.textContent = 'Create Account';
+        }
+    });
+</script>
+{% endblock %}

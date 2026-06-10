@@ -1,0 +1,180 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}My Results — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/student/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/student/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/student/results" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-graph-up me-2 text-success"></i> My Results
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">My Results</h4>
+        <p class="text-muted small mb-0">All exam results with score breakdown and AI feedback</p>
+    </div>
+</div>
+
+<div id="resultsContainer">
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary mb-3"></div>
+        <p class="text-muted small">Loading results…</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadResults() {
+    try {
+        const res     = await apiFetch('/api/student/results');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const results = await res.json();
+
+        const container = document.getElementById('resultsContainer');
+        if (results.length === 0) {
+            container.innerHTML = [
+                '<div class="card border-0 shadow-sm rounded-3 text-center py-5 px-3">',
+                '  <i class="bi bi-inbox display-3 text-muted mb-3 d-block"></i>',
+                '  <h5 class="fw-semibold text-muted">No Results Yet</h5>',
+                '  <p class="text-muted">Complete an exam to see your scores and AI feedback here.</p>',
+                '  <a href="/student/exams" class="btn btn-primary mt-2">',
+                '    <i class="bi bi-play-circle me-1"></i>Take an Exam</a>',
+                '</div>',
+            ].join('');
+            return;
+        }
+
+        container.innerHTML = '<div class="row g-4">' + results.map(resultCard).join('') + '</div>';
+    } catch(e) {
+        document.getElementById('resultsContainer').innerHTML =
+            '<div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>Failed to load results. <a href="" onclick="loadResults();return false;">Retry</a></div>';
+    }
+}
+
+function resultCard(r) {
+    const pct       = parseFloat(r.percentage);
+    const gradeCol  = pct >= 80 ? 'success' : pct >= 60 ? 'info' : pct >= 40 ? 'warning' : 'danger';
+    const passCol   = r.is_passed ? 'success' : 'danger';
+    const passLabel = r.is_passed ? 'PASSED' : 'FAILED';
+    const passIcon  = r.is_passed ? 'bi-patch-check-fill' : 'bi-patch-minus-fill';
+
+    // Progress bar width capped at 100
+    const barWidth = Math.min(pct, 100);
+
+    // Score breakdown
+    const mcq   = parseFloat(r.mcq_marks || 0);
+    const subj  = parseFloat(r.subjective_marks || 0);
+    const neg   = parseFloat(r.negative_marks || 0);
+    const hasBreakdown = mcq > 0 || subj > 0 || neg > 0;
+
+    const feedbackBtn = r.ai_report_generated
+        ? '<a href="/student/results/' + r.result_id + '" class="btn btn-sm btn-outline-success">'
+          + '<i class="bi bi-brain me-1"></i>View AI Feedback</a>'
+        : '<button class="btn btn-sm btn-outline-info" id="fb-' + r.result_id + '" '
+          + 'onclick="generateFeedback(' + r.result_id + ')">'
+          + '<i class="bi bi-robot me-1"></i>Get AI Feedback</button>';
+
+    return '<div class="col-lg-6">'
+        + '<div class="card border-0 shadow-sm rounded-3 h-100">'
+        + '  <div class="card-header bg-' + passCol + ' text-white py-2 px-3 d-flex justify-content-between align-items-center">'
+        + '    <span class="fw-semibold small">' + esc(r.exam_title) + '</span>'
+        + '    <span class="badge bg-white text-' + passCol + ' fw-bold">'
+        + '      <i class="bi ' + passIcon + ' me-1"></i>' + passLabel + '</span>'
+        + '  </div>'
+        + '  <div class="card-body">'
+
+        // Score row
+        + '    <div class="row g-2 text-center mb-3">'
+        + '      <div class="col-4"><div class="bg-light rounded-3 py-2">'
+        + '        <div class="fs-5 fw-bold text-primary">' + r.obtained_marks + '<span class="small text-muted">/' + r.total_marks + '</span></div>'
+        + '        <div class="text-muted" style="font-size:.7rem">SCORE</div>'
+        + '      </div></div>'
+        + '      <div class="col-4"><div class="bg-light rounded-3 py-2">'
+        + '        <div class="fs-5 fw-bold text-' + gradeCol + '">' + pct + '%</div>'
+        + '        <div class="text-muted" style="font-size:.7rem">PERCENTAGE</div>'
+        + '      </div></div>'
+        + '      <div class="col-4"><div class="bg-light rounded-3 py-2">'
+        + '        <div class="fs-5 fw-bold">' + (r.grade || '—') + '</div>'
+        + '        <div class="text-muted" style="font-size:.7rem">GRADE</div>'
+        + '      </div></div>'
+        + '    </div>'
+
+        // Progress bar
+        + '    <div class="mb-3">'
+        + '      <div class="d-flex justify-content-between mb-1" style="font-size:.75rem">'
+        + '        <span class="text-muted">Score Progress</span>'
+        + '        <span class="fw-semibold">' + pct + '%</span>'
+        + '      </div>'
+        + '      <div class="progress" style="height:8px;border-radius:4px">'
+        + '        <div class="progress-bar bg-' + gradeCol + '" style="width:' + barWidth + '%"></div>'
+        + '      </div>'
+        + '    </div>'
+
+        // Correct / Wrong / Skipped
+        + '    <div class="d-flex justify-content-between mb-3" style="font-size:.8rem">'
+        + '      <span class="text-success"><i class="bi bi-check-circle me-1"></i>' + r.correct_answers + ' Correct</span>'
+        + '      <span class="text-danger"><i class="bi bi-x-circle me-1"></i>' + r.wrong_answers + ' Wrong</span>'
+        + '      <span class="text-muted"><i class="bi bi-dash-circle me-1"></i>' + r.unattempted + ' Skipped</span>'
+        + '    </div>'
+
+        // Score breakdown (only if non-zero)
+        + (hasBreakdown
+            ? '    <div class="bg-light rounded-3 p-2 mb-3" style="font-size:.78rem">'
+              + '      <div class="fw-semibold text-muted mb-1 small text-uppercase">Score Breakdown</div>'
+              + '      <div class="d-flex gap-3 flex-wrap">'
+              + (mcq  > 0 ? '<span><i class="bi bi-check-square text-primary me-1"></i>MCQ: <strong>' + mcq + '</strong></span>' : '')
+              + (subj > 0 ? '<span><i class="bi bi-pencil-square text-info me-1"></i>Subjective: <strong>' + subj + '</strong></span>' : '')
+              + (neg  > 0 ? '<span><i class="bi bi-dash-square text-danger me-1"></i>Negative: <strong>-' + neg + '</strong></span>' : '')
+              + '      </div>'
+              + '    </div>'
+            : '')
+
+        // Action buttons
+        + '    <div class="d-flex gap-2">'
+        + '      <a href="/student/results/' + r.result_id + '" class="btn btn-sm btn-primary flex-grow-1">'
+        + '        <i class="bi bi-eye me-1"></i>View Details</a>'
+        + '      ' + feedbackBtn
+        + '      <a href="/api/reports/student/result/' + r.result_id + '/pdf" target="_blank" class="btn btn-sm btn-outline-secondary" title="Download PDF">'
+        + '        <i class="bi bi-download"></i></a>'
+        + '    </div>'
+        + '  </div>'
+        + '</div></div>';
+}
+
+async function generateFeedback(resultId) {
+    const btn = document.getElementById('fb-' + resultId);
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating…'; }
+    try {
+        const res  = await apiFetch('/api/student/results/' + resultId + '/generate-feedback', {method: 'POST'});
+        const data = await res.json();
+        if (res.ok) {
+            showToast('AI feedback generated! Click "View Details" to read it.', 'success');
+            await loadResults();
+        } else {
+            showToast(data.detail || 'Could not generate feedback.', 'danger');
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-robot me-1"></i>Get AI Feedback'; }
+        }
+    } catch(e) {
+        showToast('Network error', 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-robot me-1"></i>Get AI Feedback'; }
+    }
+}
+
+function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+loadResults();
+</script>
+{% endblock %}

@@ -1,0 +1,279 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}Create Exam — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/teacher/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/teacher/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/teacher/exams/create" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-plus-circle me-2 text-success"></i> Create Exam
+</a>
+<a href="/teacher/questions" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-question-circle me-2 text-info"></i> Question Bank
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4">
+    <a href="/teacher/exams" class="btn btn-sm btn-outline-secondary me-3">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+    <h4 class="fw-bold mb-0">Create New Exam</h4>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-4">
+        <div id="createAlert" class="alert d-none"></div>
+
+        <form id="createExamForm">
+            <div class="row g-3">
+                <!-- Basic Info -->
+                <div class="col-12">
+                    <h6 class="fw-bold text-muted small text-uppercase mb-3">
+                        <i class="bi bi-info-circle me-1"></i>Basic Information
+                    </h6>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold small">Exam Title *</label>
+                    <input type="text" class="form-control" id="title" placeholder="e.g., Mid-Term Examination — Data Structures" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Subject *</label>
+                    <select class="form-select" id="subject_id" required>
+                        <option value="">-- Select Subject --</option>
+                        {% for subject in subjects %}
+                        <option value="{{ subject.id }}">{{ subject.name }} ({{ subject.code }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold small">Description</label>
+                    <textarea class="form-control" id="description" rows="2" placeholder="Brief description of this exam..."></textarea>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold small">Instructions for Students</label>
+                    <textarea class="form-control" id="instructions" rows="3"
+                              placeholder="e.g., Read all questions carefully. Mobile phones are not allowed..."></textarea>
+                </div>
+
+                <!-- Scheduling -->
+                <div class="col-12 mt-3">
+                    <h6 class="fw-bold text-muted small text-uppercase mb-3">
+                        <i class="bi bi-calendar me-1"></i>Scheduling
+                    </h6>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Start Date & Time *</label>
+                    <input type="datetime-local" class="form-control" id="start_datetime" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">End Date & Time *</label>
+                    <input type="datetime-local" class="form-control" id="end_datetime" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Duration (Minutes) *</label>
+                    <input type="number" class="form-control" id="duration_minutes" value="60" min="5" max="480">
+                </div>
+
+                <!-- Marks -->
+                <div class="col-12 mt-3">
+                    <h6 class="fw-bold text-muted small text-uppercase mb-3">
+                        <i class="bi bi-star me-1"></i>Marks & Grading
+                    </h6>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Total Marks *</label>
+                    <input type="number" class="form-control" id="total_marks" value="100" min="1">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Passing Marks *</label>
+                    <input type="number" class="form-control" id="passing_marks" value="40" min="0">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Negative Marks (per wrong MCQ)</label>
+                    <input type="number" class="form-control" id="negative_marks_per_q" value="0.25" min="0" step="0.25">
+                </div>
+
+                <!-- Settings -->
+                <div class="col-12 mt-3">
+                    <h6 class="fw-bold text-muted small text-uppercase mb-3">
+                        <i class="bi bi-gear me-1"></i>Exam Settings
+                    </h6>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="negative_marking">
+                        <label class="form-check-label small fw-semibold">Negative Marking</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="shuffle_questions" checked>
+                        <label class="form-check-label small fw-semibold">Shuffle Questions</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="shuffle_options" checked>
+                        <label class="form-check-label small fw-semibold">Shuffle Options</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch">
+                        <input type="checkbox" class="form-check-input" id="allow_review" checked>
+                        <label class="form-check-label small fw-semibold">Allow Review</label>
+                    </div>
+                </div>
+
+                <!-- Proctoring -->
+                <div class="col-12 mt-3">
+                    <h6 class="fw-bold text-muted small text-uppercase mb-3">
+                        <i class="bi bi-shield-check me-1"></i>Proctoring
+                    </h6>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Tab Switch Limit</label>
+                    <input type="number" class="form-control" id="tab_switch_limit" value="3" min="1" max="20">
+                    <div class="form-text">Exam terminates after this many tab switches.</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check form-switch mt-4">
+                        <input type="checkbox" class="form-check-input" id="fullscreen_required" checked>
+                        <label class="form-check-label small fw-semibold">Require Fullscreen Mode</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check form-switch mt-4">
+                        <input type="checkbox" class="form-check-input" id="webcam_required">
+                        <label class="form-check-label small fw-semibold">Require Webcam (Optional)</label>
+                    </div>
+                </div>
+
+                <div class="col-12 mt-4 d-flex gap-2 justify-content-end">
+                    <a href="/teacher/exams" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="bi bi-save me-1"></i>Create Exam (Save as Draft)
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Format a Date as local datetime-local string (YYYY-MM-DDTHH:MM)
+function toLocalISO(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Default: start = next full hour, end = 2 hours after start
+const now = new Date();
+now.setHours(now.getHours() + 1, 0, 0, 0);
+const endTime = new Date(now);
+endTime.setHours(endTime.getHours() + 2);
+
+document.getElementById('start_datetime').value = toLocalISO(now);
+document.getElementById('end_datetime').value   = toLocalISO(endTime);
+
+// Keep end ≥ start + duration when start changes
+document.getElementById('start_datetime').addEventListener('change', function() {
+    const startVal = this.value;
+    const endVal   = document.getElementById('end_datetime').value;
+    if (endVal && endVal <= startVal) {
+        const s = new Date(startVal);
+        s.setHours(s.getHours() + 2);
+        document.getElementById('end_datetime').value = toLocalISO(s);
+    }
+});
+
+document.getElementById('createExamForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const alertEl = document.getElementById('createAlert');
+    alertEl.className = 'alert d-none';
+
+    // ── Client-side validation ────────────────────────────────────────────────
+    const totalMarks   = parseFloat(document.getElementById('total_marks').value);
+    const passingMarks = parseFloat(document.getElementById('passing_marks').value);
+    const startVal     = document.getElementById('start_datetime').value;
+    const endVal       = document.getElementById('end_datetime').value;
+
+    if (!document.getElementById('subject_id').value) {
+        alertEl.className = 'alert alert-warning';
+        alertEl.textContent = 'Please select a subject.';
+        return;
+    }
+    if (!startVal || !endVal) {
+        alertEl.className = 'alert alert-warning';
+        alertEl.textContent = 'Please set both start and end date/time.';
+        return;
+    }
+    if (endVal <= startVal) {
+        alertEl.className = 'alert alert-warning';
+        alertEl.textContent = 'End date/time must be after start date/time.';
+        return;
+    }
+    if (passingMarks > totalMarks) {
+        alertEl.className = 'alert alert-warning';
+        alertEl.textContent = 'Passing marks cannot exceed total marks.';
+        return;
+    }
+
+    const payload = {
+        title:                document.getElementById('title').value.trim(),
+        subject_id:           parseInt(document.getElementById('subject_id').value),
+        description:          document.getElementById('description').value.trim() || null,
+        instructions:         document.getElementById('instructions').value.trim() || null,
+        start_datetime:       startVal,
+        end_datetime:         endVal,
+        duration_minutes:     parseInt(document.getElementById('duration_minutes').value),
+        total_marks:          totalMarks,
+        passing_marks:        passingMarks,
+        negative_marking:     document.getElementById('negative_marking').checked,
+        negative_marks_per_q: parseFloat(document.getElementById('negative_marks_per_q').value),
+        shuffle_questions:    document.getElementById('shuffle_questions').checked,
+        shuffle_options:      document.getElementById('shuffle_options').checked,
+        allow_review:         document.getElementById('allow_review').checked,
+        tab_switch_limit:     parseInt(document.getElementById('tab_switch_limit').value),
+        fullscreen_required:  document.getElementById('fullscreen_required').checked,
+        webcam_required:      document.getElementById('webcam_required').checked,
+    };
+
+    const submitBtn = this.querySelector('[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creating...';
+
+    try {
+        const res = await apiFetch('/api/teacher/exams', {method: 'POST', body: JSON.stringify(payload)});
+        const data = await res.json();
+
+        if (res.ok) {
+            showToast('Exam created! Redirecting to add questions…', 'success');
+            setTimeout(() => window.location.href = `/teacher/exams/${data.id}/manage`, 1000);
+        } else {
+            alertEl.className = 'alert alert-danger';
+            const msg = Array.isArray(data.detail)
+                ? data.detail.map(e => e.msg).join('<br>')
+                : (data.detail || 'Error creating exam.');
+            alertEl.innerHTML = `<i class="bi bi-exclamation-triangle me-2"></i>${msg}`;
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-save me-1"></i>Create Exam (Save as Draft)';
+        }
+    } catch(err) {
+        alertEl.className = 'alert alert-danger';
+        alertEl.textContent = 'Network error. Please try again.';
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="bi bi-save me-1"></i>Create Exam (Save as Draft)';
+    }
+});
+</script>
+{% endblock %}

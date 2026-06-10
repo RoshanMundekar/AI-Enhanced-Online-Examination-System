@@ -1,0 +1,119 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}My Exams — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/teacher/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/teacher/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/teacher/exams/create" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-plus-circle me-2 text-success"></i> Create Exam
+</a>
+<a href="/teacher/questions" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-question-circle me-2 text-info"></i> Question Bank
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <h4 class="fw-bold mb-0"><i class="bi bi-file-earmark-text me-2 text-warning"></i>My Exams</h4>
+    <a href="/teacher/exams/create" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus me-1"></i>Create Exam
+    </a>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Title</th>
+                        <th>Subject</th>
+                        <th>Status</th>
+                        <th>Questions</th>
+                        <th>Duration</th>
+                        <th>Start Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for exam in exams %}
+                    <tr>
+                        <td class="text-muted">{{ loop.index }}</td>
+                        <td class="fw-semibold">{{ exam.title | truncate(40) }}</td>
+                        <td class="text-muted small">{{ exam.subject.name if exam.subject else '—' }}</td>
+                        <td>
+                            {% set sc = {'draft':'secondary','published':'primary','active':'success','completed':'dark','cancelled':'danger'} %}
+                            <span class="badge bg-{{ sc.get(exam.status.value, 'secondary') }} text-capitalize">
+                                {{ exam.status.value }}
+                            </span>
+                        </td>
+                        <td>{{ exam.total_questions }}</td>
+                        <td>{{ exam.duration_minutes }} min</td>
+                        <td class="text-muted small text-nowrap">{{ exam.start_datetime.strftime('%d %b %Y %H:%M') }}</td>
+                        <td>
+                            <div class="d-flex gap-1">
+                                <a href="/teacher/exams/{{ exam.id }}/manage" class="btn btn-sm btn-outline-primary" title="Manage / Add Questions">
+                                    <i class="bi bi-pencil-square"></i>
+                                </a>
+                                <a href="/teacher/exams/{{ exam.id }}/results" class="btn btn-sm btn-outline-info" title="Results">
+                                    <i class="bi bi-bar-chart"></i>
+                                </a>
+                                <button class="btn btn-sm btn-outline-danger"
+                                    onclick="deleteExam({{ exam.id }}, '{{ exam.title | replace("'", "\\'") }}', '{{ exam.status.value }}')"
+                                    title="Delete Exam">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">
+                            <i class="bi bi-inbox display-4 d-block mb-3"></i>
+                            No exams yet. <a href="/teacher/exams/create">Create your first exam!</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if exams %}
+        <div class="p-3 text-muted small border-top">
+            {{ exams|length }} exam{{ 's' if exams|length != 1 }}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function deleteExam(id, title, status) {
+    const isDraft = status === 'draft';
+    const warning = isDraft
+        ? `Delete exam "${title}"? This cannot be undone.`
+        : `WARNING: Exam "${title}" is "${status}" and may have student attempts and results.\n\nDeleting it will permanently remove all attempts, answers, and results.\n\nAre you sure?`;
+    if (!confirm(warning)) return;
+    if (!isDraft && !confirm('Final confirmation: all student data for this exam will be lost. Continue?')) return;
+    try {
+        const res = await apiFetch(`/api/teacher/exams/${id}`, {method: 'DELETE'});
+        if (res.ok || res.status === 204) {
+            showToast('Exam deleted.', 'warning');
+            setTimeout(() => location.reload(), 700);
+        } else {
+            const data = await res.json();
+            showToast(data.detail || 'Could not delete exam.', 'danger');
+        }
+    } catch(e) { showToast('Network error', 'danger'); }
+}
+</script>
+{% endblock %}

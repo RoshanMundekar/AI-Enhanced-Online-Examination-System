@@ -1,0 +1,616 @@
+{% extends "shared/base.html" %}
+{% block title %}{{ exam.title }} — Exam{% endblock %}
+{% block body_class %}exam-mode{% endblock %}
+
+{% block extra_css %}
+<style>
+body.exam-mode { background:#f0f4f8; overflow-x:hidden; }
+
+/* ── Header ─────────────────── */
+.exam-header {
+    background:linear-gradient(135deg,#1a237e,#283593);
+    color:#fff; padding:.75rem 1.5rem;
+    position:sticky; top:0; z-index:1000;
+    box-shadow:0 2px 10px rgba(0,0,0,.3);
+}
+
+/* ── Question card ───────────── */
+.question-card {
+    background:#fff; border-radius:12px;
+    border-left:4px solid #1976d2;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+    transition:border-color .2s;
+}
+.question-card.answered { border-left-color:#43a047; }
+.question-card.flagged  { border-left-color:#fb8c00; }
+
+/* ── MCQ options ─────────────── */
+.option-label {
+    cursor:pointer; padding:12px 16px; border-radius:8px;
+    border:2px solid #e0e0e0; margin-bottom:8px; display:block;
+    transition:all .2s;
+}
+.option-label:hover { background:#e3f2fd; border-color:#1976d2; }
+input[type="radio"]:checked + .option-label {
+    background:#e8f5e9; border-color:#43a047; font-weight:600;
+}
+
+/* ── Timer ───────────────────── */
+.timer-badge { font-size:1.2rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.timer-warning { color:#ff9800!important; }
+.timer-danger  { color:#f44336!important; animation:blink 1s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── Question nav ────────────── */
+.q-nav-btn { width:36px; height:36px; font-size:.75rem; border-radius:6px; }
+.q-nav-answered { background:#43a047!important; color:#fff!important; border-color:#43a047!important; }
+.q-nav-current  { background:#1976d2!important; color:#fff!important; border-color:#1976d2!important; }
+.q-nav-flagged  { background:#fb8c00!important; color:#fff!important; border-color:#fb8c00!important; }
+
+/* ── Sidebar ─────────────────── */
+.exam-sidebar {
+    background:#fff; border-radius:12px;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+    position:sticky; top:74px;
+}
+
+/* ── Overlays ────────────────── */
+.overlay {
+    position:fixed; inset:0; z-index:9999;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.88);
+}
+.overlay-card { background:#fff; border-radius:16px; padding:2.5rem; max-width:480px; width:90%; text-align:center; }
+
+/* ── Autosave indicator ──────── */
+#saveStatus { font-size:.75rem; transition:opacity .3s; }
+
+/* ── Webcam ──────────────────── */
+#webcamBox { background:#000; border-radius:8px; overflow:hidden; position:relative; }
+#webcamVideo { width:100%; display:block; transform:scaleX(-1); }
+#webcamStatus { font-size:.72rem; }
+#webcamError { font-size:.75rem; }
+</style>
+{% endblock %}
+
+{% block body %}
+
+<!-- ── Tab-switch warning overlay ───────────────────────────────────────── -->
+<div id="tabWarningOverlay" class="overlay d-none">
+    <div class="overlay-card">
+        <i class="bi bi-exclamation-triangle-fill text-danger" style="font-size:3rem"></i>
+        <h4 class="fw-bold text-danger mt-3 mb-2">Warning!</h4>
+        <p class="text-muted" id="tabWarningMsg">Tab switch / window focus lost detected.</p>
+        <p class="mb-3">Remaining warnings: <strong class="text-danger" id="tabWarningsLeft">—</strong></p>
+        <button class="btn btn-primary px-4" onclick="dismissTabWarning()">
+            <i class="bi bi-arrow-return-left me-2"></i>Return to Exam
+        </button>
+    </div>
+</div>
+
+<!-- ── Fullscreen prompt overlay ────────────────────────────────────────── -->
+<div id="fullscreenPrompt" class="overlay" style="background:rgba(0,0,0,.95)">
+    <div class="overlay-card">
+        <i class="bi bi-fullscreen text-primary" style="font-size:3rem"></i>
+        <h4 class="fw-bold mt-3 mb-2">Fullscreen Required</h4>
+        <p class="text-muted mb-1">This exam must be taken in fullscreen mode.</p>
+        <p class="text-muted small mb-4">Tab switching is monitored. Excessive switches will terminate the exam.</p>
+        <button class="btn btn-primary btn-lg px-5" onclick="enterFullscreen()">
+            <i class="bi bi-fullscreen me-2"></i>Enter Fullscreen &amp; Start
+        </button>
+    </div>
+</div>
+
+<!-- ── Submit confirmation modal ────────────────────────────────────────── -->
+<div class="modal fade" id="submitModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-send-check me-2 text-primary"></i>Submit Exam?</h5>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">Once submitted you <strong>cannot</strong> change your answers.</p>
+                <div class="alert alert-info small py-2" id="submitSummary"></div>
+            </div>
+            <div class="modal-footer border-0 gap-2">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Continue Exam</button>
+                <button class="btn btn-danger px-4" id="confirmSubmitBtn" onclick="submitExam(false)">
+                    <i class="bi bi-send me-1"></i>Submit Now
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Exam header ───────────────────────────────────────────────────────── -->
+<div class="exam-header d-flex align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3 min-w-0">
+        <span class="fw-semibold text-truncate">{{ exam.title }}</span>
+        <span class="badge bg-primary-subtle text-primary">{{ exam.duration_minutes }} min</span>
+    </div>
+    <div class="d-flex align-items-center gap-3 flex-shrink-0">
+        <span id="saveStatus" class="text-white-50"><i class="bi bi-cloud-check me-1"></i>Saved</span>
+        <div class="timer-badge" id="timer">—:——</div>
+        <button class="btn btn-sm btn-warning fw-semibold" onclick="showSubmitModal()">
+            <i class="bi bi-send me-1"></i>Submit
+        </button>
+    </div>
+</div>
+
+<!-- ── Main layout ───────────────────────────────────────────────────────── -->
+<div class="container-fluid py-4">
+    <div class="row g-4">
+
+        <!-- Questions panel -->
+        <div class="col-lg-8">
+            <div id="loadingState" class="text-center py-5">
+                <div class="spinner-border text-primary mb-3" style="width:3rem;height:3rem"></div>
+                <p class="text-muted">Loading exam questions…</p>
+            </div>
+            <div id="questionContainer" class="d-none"></div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="col-lg-4">
+            <div class="exam-sidebar p-3 d-none" id="sidebarPanel">
+                <h6 class="fw-semibold mb-3"><i class="bi bi-grid me-2 text-primary"></i>Question Navigator</h6>
+                <div class="d-flex flex-wrap gap-1 mb-3" id="questionNav"></div>
+                <div class="d-flex gap-2 flex-wrap mb-3" style="font-size:.75rem">
+                    <span><span class="badge" style="background:#43a047">●</span> Answered</span>
+                    <span><span class="badge bg-primary">●</span> Current</span>
+                    <span><span class="badge" style="background:#fb8c00">●</span> Flagged</span>
+                    <span><span class="badge bg-secondary">●</span> Not visited</span>
+                </div>
+                <hr>
+                <div class="small text-muted mb-3" id="progressSummary">0 / 0 answered</div>
+                <button class="btn btn-danger w-100 mb-3" onclick="showSubmitModal()">
+                    <i class="bi bi-send me-2"></i>Submit Exam
+                </button>
+                <div class="alert alert-warning py-2 small mb-0" id="tabSwitchInfo">
+                    <i class="bi bi-eye me-1"></i>
+                    Tab switches: <strong id="tabSwitchCounter">0</strong> / {{ exam.tab_switch_limit }}
+                </div>
+
+                <div class="mt-3">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="small fw-semibold"><i class="bi bi-camera-video me-1 text-danger"></i>Camera</span>
+                        <span id="webcamStatus" class="badge bg-secondary">Starting…</span>
+                    </div>
+                    <div id="webcamBox">
+                        <video id="webcamVideo" autoplay muted playsinline></video>
+                    </div>
+                    <div id="webcamError" class="alert alert-danger py-2 mt-2 d-none">
+                        <i class="bi bi-camera-video-off me-1"></i>
+                        Camera access denied. Please allow camera access for exam monitoring.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXAM_ID           = {{ exam.id }};
+const FULLSCREEN_REQ    = {{ 'true' if exam.fullscreen_required else 'false' }};
+const WEBCAM_REQ        = {{ 'true' if exam.webcam_required else 'false' }};
+const TAB_SWITCH_LIMIT  = {{ exam.tab_switch_limit }};
+
+let attemptId       = null;
+let questions       = [];
+let currentIdx      = 0;
+let answers         = {};       // { questionId: {type:'option'|'text', value:''} }
+let flagged         = new Set();
+let timerInterval   = null;
+let autoSaveTimer   = null;     // debounce for subjective saves
+let remainingSecs   = 0;
+let lastSaved       = {};       // { questionId: value } — skip unchanged saves
+let submitting      = false;
+
+// ── Webcam ────────────────────────────────────────────────────────────────────
+
+let webcamStream      = null;
+let cameraInitializing = false;  // suppress tab-switch events while camera permission dialog is open
+
+async function startWebcam() {
+    const video  = document.getElementById('webcamVideo');
+    const status = document.getElementById('webcamStatus');
+    const errBox = document.getElementById('webcamError');
+    if (!video) return;
+
+    cameraInitializing = true;   // block tab-switch recording while dialog is open
+    try {
+        webcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+            audio: false,
+        });
+        video.srcObject = webcamStream;
+        if (status) { status.textContent = 'Live'; status.className = 'badge bg-success'; }
+        if (errBox) errBox.classList.add('d-none');
+    } catch (err) {
+        if (status) { status.textContent = 'Blocked'; status.className = 'badge bg-danger'; }
+        if (errBox) errBox.classList.remove('d-none');
+        if (video)  video.style.display = 'none';
+    } finally {
+        cameraInitializing = false;   // re-enable tab-switch recording
+    }
+}
+
+function stopWebcam() {
+    if (webcamStream) {
+        webcamStream.getTracks().forEach(function(t) { t.stop(); });
+        webcamStream = null;
+    }
+}
+
+// ── Proctoring ────────────────────────────────────────────────────────────────
+
+// Use only visibilitychange (not blur) to avoid double-counting one tab switch as two events.
+// blur is kept only for non-tab switches (e.g. switching to another app while tab is visible).
+let lastTabSwitchTime = 0;
+document.addEventListener('visibilitychange', function() {
+    if (document.hidden && attemptId && !cameraInitializing) recordTabSwitch('visibility');
+});
+window.addEventListener('blur', function() {
+    // Skip if tab is already hidden (visibilitychange already fired for this switch)
+    if (attemptId && !cameraInitializing && !document.hidden) {
+        const now = Date.now();
+        if (now - lastTabSwitchTime > 500) {   // debounce — ignore duplicates within 500 ms
+            lastTabSwitchTime = now;
+            recordTabSwitch('blur');
+        }
+    }
+});
+document.addEventListener('fullscreenchange', function() {
+    if (!document.fullscreenElement && FULLSCREEN_REQ && attemptId && !cameraInitializing) {
+        recordTabSwitch('fullscreen-exit');
+    }
+});
+
+function enterFullscreen() {
+    document.documentElement.requestFullscreen()
+        .then(function() { document.getElementById('fullscreenPrompt').style.display = 'none'; startExam(); })
+        .catch(function() { document.getElementById('fullscreenPrompt').style.display = 'none'; startExam(); });
+}
+
+function dismissTabWarning() {
+    document.getElementById('tabWarningOverlay').classList.add('d-none');
+    if (FULLSCREEN_REQ && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(function(){});
+    }
+}
+
+async function recordTabSwitch(reason) {
+    if (!attemptId || submitting) return;
+    try {
+        const res  = await apiFetch('/api/student/attempts/' + attemptId + '/tab-switch', {method: 'POST'});
+        const data = await res.json();
+        document.getElementById('tabSwitchCounter').textContent = data.count || 0;
+
+        if (data.terminated) {
+            clearInterval(timerInterval);
+            alert('Your exam has been terminated due to excessive tab switching.');
+            window.location.href = '/student/results';
+            return;
+        }
+        document.getElementById('tabWarningMsg').textContent =
+            'Warning ' + data.count + '/' + data.limit + ': ' + reason.replace(/-/g,' ') + ' detected!';
+        document.getElementById('tabWarningsLeft').textContent = data.remaining || (data.limit - data.count);
+        document.getElementById('tabWarningOverlay').classList.remove('d-none');
+    } catch(e) {}
+}
+
+// ── Exam start ────────────────────────────────────────────────────────────────
+
+async function startExam() {
+    try {
+        const res = await apiFetch('/api/student/exams/' + EXAM_ID + '/start', {method: 'POST'});
+        if (!res.ok) {
+            const err = await res.json().catch(function(){ return {detail:'Unknown error'}; });
+            document.getElementById('loadingState').innerHTML =
+                '<div class="alert alert-danger mx-auto" style="max-width:480px">'
+                + '<i class="bi bi-exclamation-triangle-fill me-2"></i>'
+                + '<strong>Cannot start exam:</strong> ' + (err.detail || 'Unknown error')
+                + '<div class="mt-3"><a href="/student/exams" class="btn btn-sm btn-outline-secondary">'
+                + '<i class="bi bi-arrow-left me-1"></i>Back to Exams</a></div></div>';
+            return;
+        }
+        const data = await res.json();
+
+        attemptId     = data.attempt_id;
+        questions     = data.questions;
+        remainingSecs = data.remaining_seconds;
+
+        // Restore previously saved answers
+        questions.forEach(function(q) {
+            if (q.saved_option) answers[q.question_id] = {type:'option', value: q.saved_option};
+            if (q.saved_text)   answers[q.question_id] = {type:'text',   value: q.saved_text};
+        });
+
+        // Tab-switch counter
+        document.getElementById('tabSwitchCounter').textContent = data.tab_switch_count || 0;
+
+        // Show content
+        document.getElementById('loadingState').classList.add('d-none');
+        document.getElementById('questionContainer').classList.remove('d-none');
+        document.getElementById('sidebarPanel').classList.remove('d-none');
+
+        renderNav();
+        showQuestion(0);
+        startTimer();
+        startPeriodicSave();
+        startWebcam();
+
+    } catch(e) {
+        document.getElementById('loadingState').innerHTML =
+            '<div class="alert alert-danger mx-auto" style="max-width:480px">'
+            + '<i class="bi bi-wifi-off me-2"></i>Network error. Please refresh and try again.</div>';
+    }
+}
+
+// ── Timer ─────────────────────────────────────────────────────────────────────
+
+function startTimer() {
+    updateTimerDisplay();
+    timerInterval = setInterval(function() {
+        remainingSecs--;
+        updateTimerDisplay();
+        if (remainingSecs <= 0) {
+            clearInterval(timerInterval);
+            submitExam(true);
+        }
+    }, 1000);
+}
+
+function updateTimerDisplay() {
+    const mins = Math.floor(remainingSecs / 60);
+    const secs = remainingSecs % 60;
+    const el   = document.getElementById('timer');
+    el.textContent = pad(mins) + ':' + pad(secs);
+    el.className = 'timer-badge';
+    if (remainingSecs <= 60)  el.className += ' timer-danger';
+    else if (remainingSecs <= 300) el.className += ' timer-warning';
+}
+
+function pad(n) { return String(n).padStart(2,'0'); }
+
+// ── Question rendering ────────────────────────────────────────────────────────
+
+function showQuestion(idx) {
+    currentIdx = idx;
+    const q   = questions[idx];
+    const ans = answers[q.question_id];
+
+    let optionsHtml = '';
+    if (q.question_type === 'mcq' && q.options) {
+        optionsHtml = '<div class="mt-3">'
+            + q.options.map(function(opt) {
+                const checked = (ans && ans.value === opt.key) ? 'checked' : '';
+                return '<div>'
+                    + '<input type="radio" name="mcq_' + q.question_id + '" id="opt_' + opt.key + '"'
+                    + ' value="' + opt.key + '" class="d-none" ' + checked
+                    + ' onchange="selectOption(' + q.question_id + ',\'' + opt.key + '\')">'
+                    + '<label for="opt_' + opt.key + '" class="option-label">'
+                    + '<span class="badge bg-primary me-2">' + opt.key + '</span>'
+                    + escHtml(opt.text || '') + '</label></div>';
+            }).join('')
+            + '</div>';
+    } else {
+        const saved = (ans && ans.type === 'text') ? ans.value : '';
+        optionsHtml = '<div class="mt-3">'
+            + '<label class="form-label fw-semibold small text-muted">Your Answer:</label>'
+            + '<textarea class="form-control" id="subj_' + q.question_id + '" rows="8"'
+            + ' placeholder="Write a detailed answer here… Your response will be evaluated by AI."'
+            + ' oninput="onSubjectiveInput(' + q.question_id + ')">' + escHtml(saved) + '</textarea>'
+            + '<div class="text-muted small mt-1"><i class="bi bi-robot me-1 text-info"></i>AI-evaluated after submission</div>'
+            + '</div>';
+    }
+
+    const isFlagged = flagged.has(q.question_id);
+    const diffBg    = q.difficulty === 'easy' ? 'success' : q.difficulty === 'hard' ? 'danger' : 'warning';
+
+    const prevDisabled = idx === 0 ? 'disabled' : '';
+    const nextDisabled = idx === questions.length - 1 ? 'disabled' : '';
+
+    document.getElementById('questionContainer').innerHTML =
+        '<div class="question-card p-4 mb-3' + (ans ? ' answered' : '') + (isFlagged ? ' flagged' : '') + '">'
+        + '  <div class="d-flex justify-content-between align-items-start mb-3">'
+        + '    <div class="d-flex gap-2 flex-wrap">'
+        + '      <span class="badge bg-secondary">Q' + (idx+1) + ' / ' + questions.length + '</span>'
+        + '      <span class="badge bg-' + diffBg + ' text-capitalize">' + q.difficulty + '</span>'
+        + '      <span class="badge bg-light text-dark border">' + q.marks + ' mark' + (q.marks !== 1 ? 's' : '') + '</span>'
+        + (q.question_type === 'subjective' ? '<span class="badge bg-info">Subjective</span>' : '')
+        + '    </div>'
+        + '    <button class="btn btn-sm ' + (isFlagged ? 'btn-warning' : 'btn-outline-warning') + '"'
+        + ' onclick="toggleFlag(' + q.question_id + ')">'
+        + '      <i class="bi bi-flag' + (isFlagged ? '-fill' : '') + ' me-1"></i>'
+        + (isFlagged ? 'Unflag' : 'Flag') + '</button>'
+        + '  </div>'
+
+        + '  <div class="fw-semibold lh-lg mb-1" style="font-size:1rem">' + escHtml(q.question_text) + '</div>'
+        + optionsHtml
+
+        + '  <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">'
+        + '    <button class="btn btn-outline-secondary btn-sm" ' + prevDisabled + ' onclick="showQuestion(' + (idx-1) + ')">'
+        + '      <i class="bi bi-arrow-left me-1"></i>Previous</button>'
+        + '    <span id="saveStatus2" class="text-muted small"><i class="bi bi-cloud-check text-success me-1"></i>Auto-saved</span>'
+        + '    <button class="btn btn-primary btn-sm" ' + nextDisabled + ' onclick="showQuestion(' + (idx+1) + ')">'
+        + '      Next<i class="bi bi-arrow-right ms-1"></i></button>'
+        + '  </div>'
+        + '</div>';
+
+    renderNav();
+    updateProgress();
+}
+
+// ── Answer recording ──────────────────────────────────────────────────────────
+
+function selectOption(questionId, option) {
+    answers[questionId] = {type:'option', value:option};
+    serverSaveAnswer(questionId);
+    showQuestion(currentIdx);   // re-render to apply .answered class and update nav
+}
+
+function onSubjectiveInput(questionId) {
+    const ta = document.getElementById('subj_' + questionId);
+    if (!ta) return;
+    answers[questionId] = {type:'text', value:ta.value};
+
+    // Debounce: save 2 seconds after the student stops typing
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(function() { serverSaveAnswer(questionId); }, 2000);
+
+    updateProgress();
+}
+
+function toggleFlag(questionId) {
+    if (flagged.has(questionId)) flagged.delete(questionId);
+    else flagged.add(questionId);
+    showQuestion(currentIdx);
+}
+
+// ── Server save ───────────────────────────────────────────────────────────────
+
+function startPeriodicSave() {
+    // Save all answered questions every 30 s
+    setInterval(function() {
+        Object.keys(answers).forEach(function(qId) { serverSaveAnswer(parseInt(qId)); });
+    }, 30000);
+}
+
+async function serverSaveAnswer(questionId) {
+    if (!attemptId || submitting) return;
+    const ans = answers[questionId];
+    if (!ans) return;
+    // Skip if unchanged since last successful save
+    if (lastSaved[questionId] === ans.value) return;
+
+    setSaveStatus('saving');
+    try {
+        const payload = {question_id: questionId};
+        if (ans.type === 'option') payload.selected_option = ans.value;
+        else payload.answer_text = ans.value;
+
+        const res = await apiFetch('/api/student/attempts/' + attemptId + '/save-answer',
+            {method: 'POST', body: JSON.stringify(payload)});
+        if (res.ok) {
+            lastSaved[questionId] = ans.value;
+            setSaveStatus('saved');
+        } else {
+            setSaveStatus('error');
+        }
+    } catch(e) { setSaveStatus('error'); }
+}
+
+function setSaveStatus(state) {
+    const icons = {
+        saving: '<span class="spinner-border spinner-border-sm me-1"></span>Saving…',
+        saved:  '<i class="bi bi-cloud-check text-success me-1"></i>Saved',
+        error:  '<i class="bi bi-cloud-slash text-danger me-1"></i>Save failed',
+    };
+    const html = icons[state] || icons.saved;
+    ['saveStatus','saveStatus2'].forEach(function(id){
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+    });
+}
+
+// ── Navigator ─────────────────────────────────────────────────────────────────
+
+function renderNav() {
+    document.getElementById('questionNav').innerHTML = questions.map(function(q, i) {
+        let cls = 'btn btn-sm btn-outline-secondary q-nav-btn';
+        if (i === currentIdx)            cls = 'btn btn-sm q-nav-btn q-nav-current';
+        else if (flagged.has(q.question_id)) cls = 'btn btn-sm q-nav-btn q-nav-flagged';
+        else if (answers[q.question_id])     cls = 'btn btn-sm q-nav-btn q-nav-answered';
+        return '<button class="' + cls + '" onclick="showQuestion(' + i + ')">' + (i+1) + '</button>';
+    }).join('');
+}
+
+function updateProgress() {
+    const answered = Object.keys(answers).filter(function(k){ return answers[k]; }).length;
+    document.getElementById('progressSummary').innerHTML =
+        '<strong>' + answered + '</strong> of <strong>' + questions.length + '</strong> answered'
+        + '&nbsp;|&nbsp;<strong>' + (questions.length - answered) + '</strong> remaining';
+}
+
+// ── Submit ────────────────────────────────────────────────────────────────────
+
+function showSubmitModal() {
+    // Flush any pending subjective text before showing modal
+    questions.forEach(function(q) {
+        if (q.question_type !== 'mcq') {
+            const ta = document.getElementById('subj_' + q.question_id);
+            if (ta && ta.value.trim()) answers[q.question_id] = {type:'text', value:ta.value};
+        }
+    });
+    const answered = Object.keys(answers).filter(function(k){ return answers[k]; }).length;
+    const total    = questions.length;
+    document.getElementById('submitSummary').innerHTML =
+        '<i class="bi bi-check-circle text-success me-1"></i>Answered: <strong>' + answered + '</strong>'
+        + '&nbsp;&nbsp;'
+        + '<i class="bi bi-dash-circle text-muted me-1"></i>Unanswered: <strong>' + (total - answered) + '</strong>';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('submitModal')).show();
+}
+
+async function submitExam(auto) {
+    if (!attemptId || submitting) return;
+    submitting = true;
+    clearInterval(timerInterval);
+
+    // Final save of all current answers
+    const saves = Object.keys(answers).map(function(qId) {
+        return serverSaveAnswer(parseInt(qId));
+    });
+    await Promise.allSettled(saves);
+
+    const confirmBtn = document.getElementById('confirmSubmitBtn');
+    if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Submitting…'; }
+
+    try {
+        const res  = await apiFetch('/api/student/attempts/' + attemptId + '/submit',
+            {method:'POST', body: JSON.stringify({auto: auto})});
+        const data = await res.json();
+
+        if (res.ok) {
+            // Exit fullscreen and stop webcam
+            if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+            stopWebcam();
+            showToast('Exam submitted! Redirecting to results…', 'success');
+            setTimeout(function() { window.location.href = '/student/results/' + data.result_id; }, 1200);
+        } else {
+            showToast(data.detail || 'Submission failed. Please try again.', 'danger');
+            submitting = false;
+            if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.innerHTML = '<i class="bi bi-send me-1"></i>Submit Now'; }
+        }
+    } catch(e) {
+        showToast('Network error during submission. Try again.', 'danger');
+        submitting = false;
+        if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.innerHTML = '<i class="bi bi-send me-1"></i>Submit Now'; }
+    }
+}
+
+// ── Navigation lock during exam ───────────────────────────────────────────────
+window.history.pushState(null, '', window.location.href);
+window.addEventListener('popstate', function() {
+    window.history.pushState(null, '', window.location.href);
+    if (!submitting) showToast('Navigation is disabled during the exam.', 'warning');
+});
+
+// ── HTML escaping ─────────────────────────────────────────────────────────────
+function escHtml(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+if (FULLSCREEN_REQ) {
+    document.getElementById('fullscreenPrompt').style.display = 'flex';
+} else {
+    document.getElementById('fullscreenPrompt').style.display = 'none';
+    startExam();
+}
+</script>
+{% endblock %}

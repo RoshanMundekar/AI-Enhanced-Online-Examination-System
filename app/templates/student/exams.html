@@ -1,0 +1,298 @@
+{% extends "shared/dashboard_base.html" %}
+{% block title %}My Exams — AI Exam Portal{% endblock %}
+
+{% block sidebar_items %}
+<a href="/student/dashboard" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i> Dashboard
+</a>
+<a href="/student/exams" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4 active-nav">
+    <i class="bi bi-file-earmark-text me-2 text-warning"></i> My Exams
+</a>
+<a href="/student/results" class="list-group-item list-group-item-action bg-dark text-white border-0 py-3 px-4">
+    <i class="bi bi-graph-up me-2 text-success"></i> My Results
+</a>
+<hr class="border-secondary my-2">
+<a href="/logout" class="list-group-item list-group-item-action bg-dark text-danger border-0 py-3 px-4">
+    <i class="bi bi-box-arrow-right me-2"></i> Logout
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">My Exams</h4>
+        <p class="text-muted small mb-0">Take exams, track your enrolled list, and find new ones to join</p>
+    </div>
+    <button class="btn btn-sm btn-outline-primary" onclick="loadAll()">
+        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </button>
+</div>
+
+<!-- Tabs -->
+<ul class="nav nav-tabs mb-4" id="examTabs">
+    <li class="nav-item">
+        <button class="nav-link active" data-tab="available" onclick="switchTab('available')">
+            <i class="bi bi-play-circle me-1"></i>Available Now
+            <span class="badge bg-success ms-1 d-none" id="availableBadge"></span>
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-tab="upcoming" onclick="switchTab('upcoming')">
+            <i class="bi bi-calendar-event me-1"></i>Upcoming
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-tab="completed" onclick="switchTab('completed')">
+            <i class="bi bi-check-circle me-1"></i>Completed
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-tab="browse" onclick="switchTab('browse')">
+            <i class="bi bi-search me-1"></i>Find Exams
+            <span class="badge bg-primary ms-1 d-none" id="browseBadge"></span>
+        </button>
+    </li>
+</ul>
+
+<div id="examsContainer">
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary mb-3"></div>
+        <p class="text-muted small">Loading exams…</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let enrolledExams = [];
+let browseExams   = [];
+let currentTab    = 'available';
+
+// ── Load all data ─────────────────────────────────────────────────────────────
+async function loadAll(afterEnrollExamId) {
+    try {
+        const [r1, r2] = await Promise.all([
+            apiFetch('/api/student/exams/available'),
+            apiFetch('/api/student/exams/browse'),
+        ]);
+        if (!r1.ok || !r2.ok) throw new Error('Failed to load exams');
+        enrolledExams = await r1.json();
+        browseExams   = await r2.json();
+
+        updateBadges();
+
+        // If we just enrolled, jump to the right tab automatically
+        if (afterEnrollExamId) {
+            const enrolled = enrolledExams.find(e => e.exam_id === afterEnrollExamId);
+            if (enrolled && enrolled.can_start) {
+                switchTab('available');
+            } else {
+                switchTab('upcoming');
+            }
+        } else {
+            switchTab(currentTab);
+        }
+    } catch(e) {
+        document.getElementById('examsContainer').innerHTML =
+            '<div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>Failed to load exams. <a href="" onclick="loadAll();return false;">Retry</a></div>';
+    }
+}
+
+function updateBadges() {
+    const availCount  = enrolledExams.filter(e => e.can_start).length;
+    const unenrolledCount = browseExams.filter(e => !e.is_enrolled).length;
+
+    const ab = document.getElementById('availableBadge');
+    ab.textContent = availCount; ab.classList.toggle('d-none', availCount === 0);
+
+    const bb = document.getElementById('browseBadge');
+    bb.textContent = unenrolledCount; bb.classList.toggle('d-none', unenrolledCount === 0);
+}
+
+// ── Tab switch ────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('#examTabs .nav-link').forEach(b =>
+        b.classList.toggle('active', b.dataset.tab === tab)
+    );
+    if (tab === 'browse') renderBrowse();
+    else renderEnrolled(tab);
+}
+
+// ── Render enrolled tabs ──────────────────────────────────────────────────────
+function renderEnrolled(tab) {
+    const now = new Date();
+    let list, emptyMsg;
+
+    if (tab === 'available') {
+        list     = enrolledExams.filter(e => e.can_start);
+        emptyMsg = [
+            '<i class="bi bi-play-circle display-3 text-muted mb-3 d-block"></i>',
+            '<h6 class="fw-semibold text-muted">No Exams Available Right Now</h6>',
+            '<p class="text-muted small">Exams will appear here when they open for attempts.<br>Check <strong>Upcoming</strong> for scheduled ones or <strong>Find Exams</strong> to enroll.</p>',
+            '<a href="#" class="btn btn-sm btn-outline-primary mt-2" onclick="switchTab(\'browse\');return false;">Find Exams to Join</a>',
+        ].join('');
+    } else if (tab === 'upcoming') {
+        list     = enrolledExams.filter(e => !e.can_start && !['submitted','auto_submitted'].includes(e.attempt_status || ''));
+        emptyMsg = [
+            '<i class="bi bi-calendar-event display-3 text-muted mb-3 d-block"></i>',
+            '<h6 class="fw-semibold text-muted">No Upcoming Exams</h6>',
+            '<p class="text-muted small">Exams you enroll in will appear here before they start.</p>',
+        ].join('');
+    } else {
+        list     = enrolledExams.filter(e => ['submitted','auto_submitted'].includes(e.attempt_status || ''));
+        emptyMsg = [
+            '<i class="bi bi-check-circle display-3 text-muted mb-3 d-block"></i>',
+            '<h6 class="fw-semibold text-muted">No Completed Exams Yet</h6>',
+            '<p class="text-muted small">After you submit an exam, it appears here. Go to <strong>Available Now</strong> to start one!</p>',
+        ].join('');
+    }
+
+    const container = document.getElementById('examsContainer');
+    if (list.length === 0) {
+        container.innerHTML = '<div class="card border-0 shadow-sm rounded-3 text-center py-5 px-3">' + emptyMsg + '</div>';
+        return;
+    }
+    container.innerHTML = '<div class="row g-3">' + list.map(enrolledCard).join('') + '</div>';
+}
+
+function enrolledCard(e) {
+    const startDt = new Date(e.start_datetime);
+    const endDt   = new Date(e.end_datetime);
+    const done    = ['submitted','auto_submitted'].includes(e.attempt_status || '');
+    const ongoing = e.attempt_status === 'in_progress';
+
+    let actionBtn;
+    if (done) {
+        actionBtn = '<a href="/student/results" class="btn btn-outline-secondary"><i class="bi bi-graph-up me-1"></i>View Results</a>';
+    } else if (e.can_start) {
+        const icon = ongoing ? 'bi-play-fill' : 'bi-play-fill';
+        const label = ongoing ? 'Resume Exam' : 'Start Exam';
+        actionBtn = '<a href="/student/exams/' + e.exam_id + '/attempt" class="btn btn-success fw-semibold">'
+            + '<i class="bi ' + icon + ' me-2"></i>' + label + '</a>';
+    } else {
+        const diffMs = startDt - new Date();
+        const hrs = Math.floor(diffMs / 3600000);
+        const mins = Math.floor((diffMs % 3600000) / 60000);
+        const countdown = diffMs > 0
+            ? (hrs > 0 ? 'Starts in ' + hrs + 'h ' + mins + 'm' : 'Starts in ' + mins + ' min')
+            : 'Window closed';
+        actionBtn = '<button class="btn btn-outline-secondary" disabled><i class="bi bi-clock me-1"></i>' + countdown + '</button>';
+    }
+
+    const statusBg    = done ? 'secondary' : e.can_start ? 'success' : 'primary';
+    const statusLabel = done ? 'Completed' : e.can_start ? (ongoing ? 'In Progress' : 'Available Now') : 'Upcoming';
+
+    return '<div class="col-md-6"><div class="card border-0 shadow-sm rounded-3 h-100'
+        + (e.can_start ? ' border-start border-success border-3' : '') + '">'
+        + '<div class="card-body d-flex flex-column">'
+        + '<div class="d-flex justify-content-between align-items-start mb-2">'
+        + '<h6 class="fw-bold mb-0">' + escHtml(e.title) + '</h6>'
+        + '<span class="badge bg-' + statusBg + '">' + statusLabel + '</span>'
+        + '</div>'
+        + '<div class="text-muted small mb-1"><i class="bi bi-calendar me-1"></i>'
+        + startDt.toLocaleDateString() + ' ' + startDt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+        + ' &ndash; ' + endDt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+        + '</div>'
+        + '<div class="d-flex gap-3 text-muted small mb-3">'
+        + '<span><i class="bi bi-clock me-1"></i>' + e.duration_minutes + ' min</span>'
+        + '<span><i class="bi bi-star me-1"></i>' + e.total_marks + ' marks</span>'
+        + '</div>'
+        + (e.instructions ? '<p class="small text-muted bg-light p-2 rounded mb-3">'
+            + escHtml(e.instructions.substring(0, 120)) + (e.instructions.length > 120 ? '…' : '') + '</p>' : '')
+        + '<div class="mt-auto d-grid">' + actionBtn + '</div>'
+        + '</div></div></div>';
+}
+
+// ── Render browse tab ─────────────────────────────────────────────────────────
+function renderBrowse() {
+    const container = document.getElementById('examsContainer');
+    if (browseExams.length === 0) {
+        container.innerHTML = '<div class="card border-0 shadow-sm rounded-3 text-center py-5">'
+            + '<i class="bi bi-inbox display-3 text-muted mb-3 d-block"></i>'
+            + '<h6 class="fw-semibold text-muted">No Published Exams Available</h6>'
+            + '<p class="text-muted small">Ask your teacher to publish an exam.</p></div>';
+        return;
+    }
+    container.innerHTML = '<div class="row g-3">' + browseExams.map(browseCard).join('') + '</div>';
+}
+
+function browseCard(e) {
+    const startDt = new Date(e.start_datetime);
+    const endDt   = new Date(e.end_datetime);
+    const now     = new Date();
+
+    // Client-side can_start check for browse cards
+    const isLive = ['published','active'].includes(e.status)
+        && startDt <= now && now <= endDt;
+
+    let actionBtn;
+    if (e.is_enrolled && isLive) {
+        actionBtn = '<a href="/student/exams/' + e.exam_id + '/attempt" class="btn btn-success fw-semibold">'
+            + '<i class="bi bi-play-fill me-2"></i>Start Exam</a>';
+    } else if (e.is_enrolled) {
+        actionBtn = '<button class="btn btn-outline-success" onclick="switchTab(\'upcoming\')">'
+            + '<i class="bi bi-calendar-check me-1"></i>Enrolled — View Schedule</button>';
+    } else {
+        actionBtn = '<button class="btn btn-primary" onclick="enroll(' + e.exam_id + ')" id="enrollBtn-' + e.exam_id + '">'
+            + '<i class="bi bi-plus-circle me-2"></i>Enroll in Exam</button>';
+    }
+
+    return '<div class="col-md-6" id="browse-' + e.exam_id + '">'
+        + '<div class="card border-0 shadow-sm rounded-3 h-100'
+        + (e.is_enrolled ? ' border-start border-success border-3' : '') + '">'
+        + '<div class="card-body d-flex flex-column">'
+        + '<div class="d-flex justify-content-between align-items-start mb-2">'
+        + '<h6 class="fw-bold mb-0">' + escHtml(e.title) + '</h6>'
+        + (e.is_enrolled
+            ? '<span class="badge bg-success"><i class="bi bi-check me-1"></i>Enrolled</span>'
+            : '<span class="badge bg-' + (isLive ? 'success' : 'primary') + '">'
+              + (isLive ? 'Live Now' : escHtml(e.status)) + '</span>')
+        + '</div>'
+        + '<div class="text-muted small mb-1"><i class="bi bi-journal me-1"></i>' + escHtml(e.subject) + '</div>'
+        + '<div class="text-muted small mb-2">'
+        + '<i class="bi bi-calendar me-1"></i>'
+        + startDt.toLocaleDateString() + ' ' + startDt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+        + ' &ndash; ' + endDt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+        + '</div>'
+        + '<div class="d-flex gap-3 text-muted small mb-3">'
+        + '<span><i class="bi bi-clock me-1"></i>' + e.duration_minutes + ' min</span>'
+        + '<span><i class="bi bi-star me-1"></i>' + e.total_marks + ' marks</span>'
+        + '<span><i class="bi bi-question-circle me-1"></i>' + e.total_questions + ' Qs</span>'
+        + '</div>'
+        + '<div class="mt-auto d-grid">' + actionBtn + '</div>'
+        + '</div></div></div>';
+}
+
+// ── Enroll ────────────────────────────────────────────────────────────────────
+async function enroll(examId) {
+    const btn = document.getElementById('enrollBtn-' + examId);
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enrolling…'; }
+
+    try {
+        const res  = await apiFetch('/api/student/exams/' + examId + '/enroll', {method: 'POST'});
+        const data = await res.json();
+
+        if (res.ok || res.status === 201) {
+            showToast('Enrolled successfully!', 'success');
+            // Reload everything and jump to the right tab
+            await loadAll(examId);
+        } else {
+            showToast(data.detail || 'Could not enroll.', 'danger');
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Enroll in Exam'; }
+        }
+    } catch(e) {
+        showToast('Network error', 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Enroll in Exam'; }
+    }
+}
+
+// ── Utility ───────────────────────────────────────────────────────────────────
+function escHtml(str) {
+    return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+loadAll();
+</script>
+{% endblock %}
