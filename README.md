@@ -509,6 +509,62 @@ Create teacher and student accounts from the Admin → Manage Users page, or via
 
 ---
 
+| Login Page | Admin Dashboard |
+|:---:|:---:|
+| ![Login Page](docs/Images/Screenshot%20(64).png) | ![Admin Dashboard](docs/Images/Screenshot%20(65).png) |
+
+| Teacher Dashboard | Student Dashboard |
+|:---:|:---:|
+| ![Teacher Dashboard](docs/Images/Screenshot%20(66).png) | ![Student Dashboard](docs/Images/Screenshot%20(67).png) |
+
+| Exam Management | Question Bank |
+|:---:|:---:|
+| ![Exam Management](docs/Images/Screenshot%20(68).png) | ![Question Bank](docs/Images/Screenshot%20(69).png) |
+
+| AI Evaluation | Results Dashboard |
+|:---:|:---:|
+| ![AI Evaluation](docs/Images/Screenshot%20(70).png) | ![Results Dashboard](docs/Images/Screenshot%20(71).png) |
+
+| Screenshot 72 | Screenshot 73 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(72).png) | ![](docs/Images/Screenshot%20(73).png) |
+
+| Screenshot 74 | Screenshot 75 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(74).png) | ![](docs/Images/Screenshot%20(75).png) |
+
+| Screenshot 76 | Screenshot 77 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(76).png) | ![](docs/Images/Screenshot%20(77).png) |
+
+| Screenshot 78 | Screenshot 79 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(78).png) | ![](docs/Images/Screenshot%20(79).png) |
+
+| Screenshot 80 | Screenshot 81 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(80).png) | ![](docs/Images/Screenshot%20(81).png) |
+
+| Screenshot 82 | Screenshot 83 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(82).png) | ![](docs/Images/Screenshot%20(83).png) |
+
+| Screenshot 84 | Screenshot 85 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(84).png) | ![](docs/Images/Screenshot%20(85).png) |
+
+| Screenshot 86 | Screenshot 87 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(86).png) | ![](docs/Images/Screenshot%20(87).png) |
+
+| Screenshot 88 | Screenshot 89 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(88).png) | ![](docs/Images/Screenshot%20(89).png) |
+
+| Screenshot 90 | Screenshot 91 |
+|:---:|:---:|
+| ![](docs/Images/Screenshot%20(90).png) | ![](docs/Images/Screenshot%20(91).png) |
+
 ## License
 
 This project was developed as an MCA Final Year Project. All rights reserved.
